@@ -226,7 +226,7 @@ onUnmounted(() => {
           <div class="progress-fill" :style="{ width: progressWidth + '%' }"></div>
         </div>
       </div>
-      <button class="nav-btn" @click="nextArt">랜덤 그림 🎲</button>
+      <button class="nav-btn" @click="nextArt">🎲 섞어요</button>
     </header>
 
     <!-- 도안 및 스크래치 영역 -->

@@ -7,7 +7,7 @@ import MagicDrawing from './components/games/MagicDrawing.vue';
 import EmojiPop from './components/games/EmojiPop.vue';
 import TraceDrawing from './components/games/TraceDrawing.vue';
 import AnimalPiano from './components/games/AnimalPiano.vue';
-import AnimalPuzzle from './components/games/AnimalPuzzle.vue';
+import FransooaPuzzle from './components/games/FransooaPuzzle.vue';
 import CardMatch from './components/games/CardMatch.vue';
 import EmojiPopVersus from './components/games/EmojiPopVersus.vue';
 
@@ -29,10 +29,10 @@ function handleNavigate(target) {
   <main id="app">
     <LoadingScreen v-if="isLoading" />
 
-    <template v-else> <!-- 화면 라우팅 -->
+    <template v-else>
       <MainHome v-if="currentScreen === 'home'" />
       <CardMatch v-else-if="currentScreen === 'card-match'" />
-      <AnimalPuzzle v-else-if="currentScreen === 'animal-puzzle'" />
+      <FransooaPuzzle v-else-if="currentScreen === 'fransooa-puzzle'" />
       <AnimalPiano v-else-if="currentScreen === 'animal-piano'" />
       <TraceDrawing v-else-if="currentScreen === 'trace-drawing'" />
       <MagicDrawing v-else-if="currentScreen === 'magic-drawing'" />

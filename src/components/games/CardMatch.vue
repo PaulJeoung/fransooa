@@ -19,7 +19,7 @@ const THEMES = [
 ];
 
 function getThemeImages(themeKey) {
-  return Array.from({ length: 9 }, (_, i) => `/images/character_world/character_${themeKey}_${i + 1}.png`);
+  return Array.from({ length: 9 }, (_, i) => `/images/character_world/character_${themeKey}_${i + 1}.webp`);
 }
 
 // 게임 제어 상태
@@ -418,7 +418,7 @@ onUnmounted(() => {
         :value="currentThemeKey"
         @change="setTheme($event.target.value)"
       >
-        <option value="all">🎲 랜덤 테마</option>
+        <option value="all">🎲 이것저것</option>
         <option v-for="t in THEMES" :key="t.key" :value="t.key">
           {{ t.icon }} {{ t.name }}
         </option>

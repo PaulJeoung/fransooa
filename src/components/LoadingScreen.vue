@@ -1,25 +1,4 @@
 <script setup>
-// import { ref, onMounted, onUnmounted } from 'vue';
-
-// const fullText = '놀이터로 가고 있습니다...';
-// const displayText = ref('');
-// let typingTimer = null;
-
-// onMounted(() => {
-//   let index = 0;
-//   typingTimer = setInterval(() => {
-//     if (index < fullText.length) {
-//       displayText.value += fullText[index];
-//       index++;
-//     } else {
-//       clearInterval(typingTimer);
-//     }
-//   }, 100);
-// });
-
-// onUnmounted(() => {
-//   if (typingTimer) clearInterval(typingTimer);
-// });
 </script>
 
 <template>

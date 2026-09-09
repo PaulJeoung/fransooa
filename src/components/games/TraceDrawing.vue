@@ -339,7 +339,7 @@ onUnmounted(() => {
         <div class="progress-bar-bg">
           <div class="progress-fill" :style="{ width: progressPercent + '%' }"></div>
         </div>
-        <button class="skip-btn" @click="nextItem">다음 ➡️</button>
+        <button class="skip-btn" @click="nextItem">다음</button>
       </div>
     </header>
 

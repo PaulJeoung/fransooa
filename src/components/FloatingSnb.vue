@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 
 const isOpen = ref(false);
-const isLandscapeOrDesktop = ref(false); // 👈 화면 방향/기기 판별 변수 추가
+const isLandscapeOrDesktop = ref(false);
 const emit = defineEmits(['navigate']);
 
 function selectMenu(target) {
@@ -60,7 +60,7 @@ onUnmounted(() => {
           <span class="menu-label">비누방울 팡팡</span>
         </button>
 
-        <button class="snb-item" @click="selectMenu('animal-puzzle')">
+        <button class="snb-item" @click="selectMenu('fransooa-puzzle')">
           <span class="menu-icon">🧩</span>
           <span class="menu-label">프랑수아를 맞춰요</span>
         </button>
@@ -124,6 +124,7 @@ onUnmounted(() => {
   cursor: pointer;
   transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s;
   touch-action: manipulation;
+  flex-shrink: 0;
 }
 
 .snb-float-btn:active {
@@ -144,7 +145,7 @@ onUnmounted(() => {
   font-size: 26px;
 }
 
-/* 펼쳐지는 팝업 메뉴 박스 */
+/* 펼쳐지는 팝업 메뉴 박스 (스크롤 적용) */
 .snb-menu {
   background: #ffffff;
   border: 3px solid #ff6b81;
@@ -157,6 +158,26 @@ onUnmounted(() => {
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
   min-width: 220px;
   transform-origin: bottom left;
+
+  /* 👈 [핵심 추가]: 화면 높이를 벗어나지 않도록 최대 높이 제한 및 스크롤 활성화 */
+  max-height: calc(100vh - 120px); /* 전체 화면 높이에서 플로팅 버튼(64px) 및 여백 제외 */
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch; /* 모바일 관성 스크롤 */
+  overscroll-behavior: contain;      /* 내부 스크롤 시 바깥 배경 스크롤 방지 */
+}
+
+/* 유아용 앱에 어울리는 귀여운 둥근 스크롤바 */
+.snb-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+.snb-menu::-webkit-scrollbar-thumb {
+  background: #ffb8b8;
+  border-radius: 10px;
+}
+
+.snb-menu::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /* 메뉴 항목 버튼 */
@@ -172,6 +193,7 @@ onUnmounted(() => {
   cursor: pointer;
   transition: background-color 0.15s, transform 0.1s;
   text-align: left;
+  flex-shrink: 0; /* 스크롤 시 버튼 크기가 찌그러지지 않도록 방지 */
 }
 
 .snb-item:active {
