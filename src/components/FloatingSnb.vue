@@ -5,16 +5,85 @@ const isOpen = ref(false);
 const isLandscapeOrDesktop = ref(false);
 const emit = defineEmits(['navigate']);
 
+// --- 📍 드래그 이동 관련 반응형 상태 ---
+const position = ref({ x: 20, y: 20 }); // 기본 위치: left 20px, bottom 20px[cite: 1, 4]
+const isDragging = ref(false);
+
+let startTouchX = 0;
+let startTouchY = 0;
+let initialPosX = 20;
+let initialPosY = 20;
+let hasMoved = false;
+
 function selectMenu(target) {
   emit('navigate', target);
   isOpen.value = false;
 }
 
-// 가로 모드이거나 데스크톱(1024px 이상)인지 체크
+// 가로 모드이거나 데스크톱(1024px 이상)인지 체크[cite: 1, 4]
 function updateScreenCondition() {
   const isLandscape = window.matchMedia('(orientation: landscape)').matches;
   const isDesktop = window.innerWidth >= 1024;
   isLandscapeOrDesktop.value = isLandscape || isDesktop;
+}
+
+// --- 🖐️ 드래그 이벤트를 처리하는 로직 ---
+function onTouchStart(e) {
+  const touch = e.touches ? e.touches[0] : e;
+  startTouchX = touch.clientX;
+  startTouchY = touch.clientY;
+  initialPosX = position.value.x;
+  initialPosY = position.value.y;
+  hasMoved = false;
+  isDragging.value = true;
+
+  window.addEventListener('touchmove', onTouchMove, { passive: false });
+  window.addEventListener('touchend', onTouchEnd);
+  window.addEventListener('mousemove', onTouchMove);
+  window.addEventListener('mouseup', onTouchEnd);
+}
+
+function onTouchMove(e) {
+  if (!isDragging.value) return;
+
+  const touch = e.touches ? e.touches[0] : e;
+  const deltaX = touch.clientX - startTouchX;
+  const deltaY = startTouchY - touch.clientY; // bottom 기준이므로 Y축 반전
+
+  // 미세한 떨림으로 인한 드래그 판정 방지 (5px 이상 움직였을 때만 이동 간주)
+  if (Math.abs(deltaX) > 5 || Math.abs(deltaY) > 5) {
+    hasMoved = true;
+  }
+
+  if (hasMoved) {
+    if (e.cancelable) e.preventDefault(); // 스크롤 등 기본 동작 방지
+
+    // 🎯 화면 1/4 영역 제한 설정 (왼쪽/아래 제한 범위)
+    const minX = 20;
+    const maxX = window.innerWidth * 0.7 - 40; // 화면 가로 절반까지 제한
+    const minY = 20;
+    const maxY = window.innerHeight * 0.7 - 40; // 화면 세로 절반까지 제한
+
+    const newX = Math.min(Math.max(initialPosX + deltaX, minX), maxX);
+    const newY = Math.min(Math.max(initialPosY + deltaY, minY), maxY);
+
+    position.value = { x: newX, y: newY };
+  }
+}
+
+function onTouchEnd() {
+  isDragging.value = false;
+  window.removeEventListener('touchmove', onTouchMove);
+  window.removeEventListener('touchend', onTouchEnd);
+  window.removeEventListener('mousemove', onTouchMove);
+  window.removeEventListener('mouseup', onTouchEnd);
+}
+
+// 단순 클릭/터치일 때만 메뉴 토글
+function handleBtnClick() {
+  if (!hasMoved) {
+    isOpen.value = !isOpen.value;
+  }
 }
 
 onMounted(() => {
@@ -30,7 +99,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <nav class="snb-wrapper" aria-label="사이드 메뉴">
+  <nav
+    class="snb-wrapper"
+    :style="{ left: position.x + 'px', bottom: position.y + 'px' }"
+    aria-label="사이드 메뉴"
+  >
     <!-- 펼침 메뉴 리스트 -->
     <Transition name="snb-pop">
       <div v-if="isOpen" class="snb-menu">
@@ -82,12 +155,14 @@ onUnmounted(() => {
       </div>
     </Transition>
 
-    <!-- 플로팅 토글 버튼 (왼쪽 하단 고정) -->
+    <!-- 플로팅 토글 버튼 (터치로 무빙 가능) -->
     <button
       class="snb-float-btn"
-      :class="{ active: isOpen }"
+      :class="{ active: isOpen, dragging: isDragging }"
       aria-label="메뉴 열기/닫기"
-      @click="isOpen = !isOpen"
+      @touchstart="onTouchStart"
+      @mousedown="onTouchStart"
+      @click="handleBtnClick"
     >
       <span v-if="isOpen" class="btn-symbol close-symbol">✕</span>
       <span v-else class="btn-symbol menu-symbol" style="top: 2px;">☰</span>
@@ -96,17 +171,16 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* 화면 왼쪽 하단 고정 */
+/* 동적 위치 조정을 위해 left/bottom은 인라인 스타일로 제어 */
 .snb-wrapper {
   position: fixed;
-  left: 20px;
-  bottom: 20px;
   z-index: 500;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: none; /* 브라우저의 기본 터치 행동을 방지하여 드래그를 매끄럽게 함 */
 }
 
 /* 동그란 플로팅 토글 버튼 */
@@ -121,10 +195,14 @@ onUnmounted(() => {
   justify-content: center;
   align-items: center;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
-  cursor: pointer;
+  cursor: grab;
   transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s;
-  touch-action: manipulation;
   flex-shrink: 0;
+}
+
+.snb-float-btn.dragging {
+  cursor: grabbing;
+  transform: scale(1.08); /* 드래그 중인 상태를 직관적으로 표현 */
 }
 
 .snb-float-btn:active {
@@ -139,6 +217,7 @@ onUnmounted(() => {
   font-size: 32px;
   line-height: 1;
   font-weight: 900;
+  pointer-events: none;
 }
 
 .close-symbol {
@@ -159,14 +238,13 @@ onUnmounted(() => {
   min-width: 220px;
   transform-origin: bottom left;
 
-  /* 👈 [핵심 추가]: 화면 높이를 벗어나지 않도록 최대 높이 제한 및 스크롤 활성화 */
-  max-height: calc(100vh - 120px); /* 전체 화면 높이에서 플로팅 버튼(64px) 및 여백 제외 */
+  max-height: calc(100vh - 120px);
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch; /* 모바일 관성 스크롤 */
-  overscroll-behavior: contain;      /* 내부 스크롤 시 바깥 배경 스크롤 방지 */
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y; /* 펼쳐진 내부 스크롤 허용 */
 }
 
-/* 유아용 앱에 어울리는 귀여운 둥근 스크롤바 */
 .snb-menu::-webkit-scrollbar {
   width: 6px;
 }
@@ -193,7 +271,7 @@ onUnmounted(() => {
   cursor: pointer;
   transition: background-color 0.15s, transform 0.1s;
   text-align: left;
-  flex-shrink: 0; /* 스크롤 시 버튼 크기가 찌그러지지 않도록 방지 */
+  flex-shrink: 0;
 }
 
 .snb-item:active {
@@ -215,7 +293,6 @@ onUnmounted(() => {
   color: #d63031;
 }
 
-/* 정렬을 위한 고정 너비 이모지 */
 .menu-icon {
   font-size: 22px;
   line-height: 1;
