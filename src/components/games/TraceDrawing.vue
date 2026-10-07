@@ -84,7 +84,7 @@ function playSuccessFanfare() {
   } catch (e) {}
 }
 
-// 캔버스 초기화 및 단일 화이트 베이스 렌더링 (겹침 버그 제거)
+// 캔버스 초기화 및 단일 화이트 베이스 렌더링
 function renderLetterBase() {
   const canvas = canvasRef.value;
   if (!canvas) return;
@@ -99,7 +99,6 @@ function renderLetterBase() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   const char = currentItem.value.char;
-  // 글자 수에 따른 폰트 크기 동적 스케일링
   const isMultiChar = char.length > 1;
   const fontSize = Math.min(canvas.width, canvas.height) * (isMultiChar ? 0.52 : 0.68);
   const cx = canvas.width / 2;
@@ -109,22 +108,22 @@ function renderLetterBase() {
   ctx.textBaseline = 'alphabetic';
   ctx.font = `900 ${fontSize}px "NanumSquareRound", "Apple SD Gothic Neo", "Comic Sans MS", sans-serif`;
 
-  // 1. 부드러운 입체 바닥 그림자 (일체형)
+  // 1. 부드러운 입체 그림자
   ctx.fillStyle = '#e2e8f0';
   ctx.fillText(char, cx + 4, cy + 6);
 
-  // 2. 메인 글자 바탕 (완전한 화이트로 칠하여 획 겹침 선 제거)
+  // 2. 메인 글자 바탕
   ctx.fillStyle = '#ffffff';
   ctx.fillText(char, cx, cy);
 
-  // 3. 은은하고 둥근 외곽 경계선 (동일 계열 색상)
+  // 3. 외곽 테두리
   ctx.lineWidth = 12;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#ffffff';
   ctx.strokeText(char, cx, cy);
 
-  // 좌/우 분할 목표 픽셀 카운트 등록
+  // 목표 픽셀 카운트 등록
   const midX = canvas.width / 2;
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
 
@@ -153,7 +152,7 @@ function renderLetterBase() {
   isCelebrated.value = false;
 }
 
-// 칠하기 진행도 검증 (유아 보정 및 좌우 밸런스 검사)
+// 칠하기 진행도 검증 (90% 판정)
 function evaluateProgress() {
   if (!ctx || !canvasRef.value || letterMaskData.total === 0) return;
   const canvas = canvasRef.value;
@@ -187,15 +186,11 @@ function evaluateProgress() {
   const rightRatio = rightPainted / letterMaskData.rightTotal;
   const totalRatio = (leftPainted + rightPainted) / letterMaskData.total;
 
-  // 1. 프로그레스 바 게이지 환산 (90%를 칠했을 때 100% 도달)
-  const adjustedProgress = Math.min(100, Math.round((totalRatio / 0.9) * 100)); // 👈 0.6에서 0.9로 변경
+  const adjustedProgress = Math.min(100, Math.round((totalRatio / 0.9) * 100));
   progressPercent.value = adjustedProgress;
 
-  // 2. 판정 기준 조건
-  // - 좌/우 균형: 한쪽에만 쏠리지 않도록 양쪽 모두 최소 60~70% 이상 채워졌는지 검증
-  // - 전체 일치율: 전체 면적의 90%(0.90) 이상 채워졌을 때 통과
-  const isBalanced = leftRatio >= 0.65 && rightRatio >= 0.65; // 👈 0.38에서 0.65로 상향
-  const isComplete = totalRatio >= 0.90;                     // 👈 0.58에서 0.90으로 상향
+  const isBalanced = leftRatio >= 0.65 && rightRatio >= 0.65;
+  const isComplete = totalRatio >= 0.90;
 
   if (isComplete && isBalanced && !isCelebrated.value) {
     progressPercent.value = 100;
@@ -203,7 +198,7 @@ function evaluateProgress() {
   }
 }
 
-// 드로잉 인터랙션 (손가락 두께 반영 브러시)
+// 브러시 드로잉
 function draw(clientX, clientY) {
   if (!ctx || !canvasRef.value || isCelebrated.value) return;
   const rect = canvasRef.value.getBoundingClientRect();
@@ -290,15 +285,23 @@ function handlePointerUp() {
   }
 }
 
+function handleResize() {
+  requestAnimationFrame(() => {
+    renderLetterBase();
+  });
+}
+
 onMounted(async () => {
   await nextTick();
   renderLetterBase();
-  window.addEventListener('resize', renderLetterBase);
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('orientationchange', handleResize);
   window.addEventListener('pointerup', handlePointerUp);
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', renderLetterBase);
+  window.removeEventListener('resize', handleResize);
+  window.removeEventListener('orientationchange', handleResize);
   window.removeEventListener('pointerup', handlePointerUp);
 });
 </script>
@@ -343,62 +346,63 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <!-- [상단 1/3] 대형 연상 단어 및 일러스트 카드 -->
-    <section class="word-showcase-section">
-      <div class="big-word-card" :style="{ '--theme-color': currentItem.color }">
-        <!-- 🖼️ 기존 {{ currentItem.emoji }} 대신 이미지 태그 적용 -->
-        <div class="image-box">
-          <img
-            :src="currentItem.image"
-            :alt="currentItem.word"
-            class="word-illustration-img"
-            draggable="false"
-          />
+    <!-- 게임 본문 영역 -->
+    <div class="game-body">
+      <!-- 1. 단어/일러스트 연상 카드 -->
+      <section class="word-showcase-section">
+        <div class="big-word-card" :style="{ '--theme-color': currentItem.color }">
+          <div class="image-box">
+            <img
+              :src="currentItem.image"
+              :alt="currentItem.word"
+              class="word-illustration-img"
+              draggable="false"
+            />
+          </div>
+          <div class="info-box">
+            <h2 class="main-word">{{ currentItem.word }}</h2>
+            <p class="word-tip">{{ currentItem.tip }}</p>
+          </div>
         </div>
+      </section>
 
-        <div class="info-box">
-          <h2 class="main-word">{{ currentItem.word }}</h2>
-          <p class="word-tip">{{ currentItem.tip }}</p>
-        </div>
-      </div>
-    </section>
+      <!-- 2. 대형 트레이싱 캔버스 영역 -->
+      <main class="canvas-section">
+        <div class="canvas-wrapper">
+          <canvas
+            ref="canvasRef"
+            class="trace-canvas"
+            @pointerdown="handlePointerDown"
+            @pointermove="handlePointerMove"
+          ></canvas>
 
-    <!-- [하단 2/3] 대형 트레이싱 캔버스 영역 -->
-    <main class="canvas-section">
-      <div class="canvas-wrapper">
-        <canvas
-          ref="canvasRef"
-          class="trace-canvas"
-          @pointerdown="handlePointerDown"
-          @pointermove="handlePointerMove"
-        ></canvas>
-
-        <!-- 완성 축하 팝업 -->
-        <Transition name="bounce">
-          <div v-if="isCelebrated" class="celebration-overlay">
-            <div class="celebration-badge">
-              <span class="big-emoji">🎉</span>
-              <div class="cheer-wrap">
-                <span class="cheer-text">참 잘했어요!</span>
-                <span class="cheer-sub">정말 멋지게 따라 썼어요! ⭐</span>
+          <!-- 완성 축하 팝업 -->
+          <Transition name="bounce">
+            <div v-if="isCelebrated" class="celebration-overlay">
+              <div class="celebration-badge">
+                <span class="big-emoji">🎉</span>
+                <div class="cheer-wrap">
+                  <span class="cheer-text">참 잘했어요!</span>
+                  <span class="cheer-sub">정말 멋지게 따라 썼어요! ⭐</span>
+                </div>
               </div>
             </div>
-          </div>
-        </Transition>
-      </div>
-    </main>
+          </Transition>
+        </div>
+      </main>
 
-    <!-- 하단 크레용 팔레트 -->
-    <footer class="crayon-palette">
-      <button
-        v-for="color in PALETTE"
-        :key="color"
-        class="crayon-btn"
-        :class="{ selected: currentColor === color }"
-        :style="{ backgroundColor: color }"
-        @click="currentColor = color"
-      ></button>
-    </footer>
+      <!-- 3. 크레용 팔레트 (가로/세로 어디서든 확실하게 노출) -->
+      <footer class="crayon-palette">
+        <button
+          v-for="color in PALETTE"
+          :key="color"
+          class="crayon-btn"
+          :class="{ selected: currentColor === color }"
+          :style="{ backgroundColor: color }"
+          @click="currentColor = color"
+        ></button>
+      </footer>
+    </div>
 
     <!-- 인터랙션 파티클 -->
     <div
@@ -438,7 +442,6 @@ onUnmounted(() => {
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
   display: flex;
   flex-direction: column;
-  align-items: center;
   overflow: hidden;
   user-select: none;
   touch-action: none;
@@ -447,7 +450,7 @@ onUnmounted(() => {
 /* 1. 상단 네비게이션 헤더 */
 .game-header {
   width: 100%;
-  padding: 10px 16px;
+  padding: 8px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -456,6 +459,7 @@ onUnmounted(() => {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   z-index: 30;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .category-tabs {
@@ -469,7 +473,7 @@ onUnmounted(() => {
   background: #f1f2f6;
   border: 2px solid #dfe6e9;
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 5px 12px;
   font-size: 13px;
   font-weight: 800;
   color: #636e72;
@@ -492,7 +496,7 @@ onUnmounted(() => {
 }
 
 .progress-bar-bg {
-  width: 110px;
+  width: 100px;
   height: 18px;
   background-color: #dfe6e9;
   border-radius: 999px;
@@ -511,7 +515,7 @@ onUnmounted(() => {
   background: #0984e3;
   color: #fff;
   border: 2px solid #ffffff;
-  padding: 6px 12px;
+  padding: 5px 12px;
   font-size: 13px;
   font-weight: 800;
   border-radius: 999px;
@@ -520,57 +524,53 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-/* 2. [상단 1/3] 대형 연상 카드 */
-.word-showcase-section {
+/* 2. 게임 메인 바디 컨테이너 */
+.game-body {
   flex: 1;
   width: 100%;
-  max-width: 500px;
+  display: flex;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* 단어 카드 공통 */
+.word-showcase-section {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 8px 16px;
-  max-height: 28vh;
+  box-sizing: border-box;
 }
 
 .big-word-card {
-  width: 100%;
-  height: 90%;
   background: rgba(255, 255, 255, 0.94);
-  border: 4px solid var(--theme-color);
-  border-radius: 28px;
-  /* box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12), 0 4px 0 var(--theme-color); */
-  display: flex;
-  align-items: center;
-  justify-content: center; /* 카드 정중앙 정렬 */
-  padding: 10px 20px;
-  gap: 18px;
-}
-
-/* 🖼️ 이미지 컨테이너 (작아지지 않게 고정/비율 크기 확보) */
-.image-box {
-  width: clamp(68px, 16vw, 92px);
-  height: clamp(68px, 16vw, 92px);
+  border: 3px solid var(--theme-color);
+  border-radius: 24px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0; /* 글자가 길어져도 이미지가 찌그러지지 않음 */
+  box-sizing: border-box;
+}
+
+.image-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   animation: floatImage 2.2s ease-in-out infinite alternate;
 }
 
-/* 실제 이미지 스타일 */
 .word-illustration-img {
   width: 100%;
   height: 100%;
-  object-fit: contain; /* 비율 유지하며 꽉 채움 */
-  /* filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.15)); */
+  object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
 }
 
-/* 둥둥 떠다니는 애니메이션 효과 */
 @keyframes floatImage {
   0% { transform: translateY(0); }
-  100% { transform: translateY(-6px) scale(1.06); }
+  100% { transform: translateY(-4px) scale(1.04); }
 }
 
 .info-box {
@@ -581,39 +581,24 @@ onUnmounted(() => {
 
 .main-word {
   margin: 0;
-  font-size: clamp(22px, 5vw, 32px);
   font-weight: 900;
   color: var(--theme-color);
   letter-spacing: -0.5px;
+  line-height: 1.1;
 }
 
 .word-tip {
-  margin: 4px 0 0 0;
-  font-size: clamp(13px, 3vw, 16px);
+  margin: 2px 0 0 0;
   font-weight: 800;
   color: #636e72;
 }
 
-/* 모바일 화면 대응 */
-@media (max-width: 480px) {
-  .word-showcase-section { 
-    max-height: 25vh; 
-  }
-  .big-word-card {
-    padding: 8px 14px;
-    gap: 12px;
-  }
-}
-
-/* 3. [하단 2/3] 대형 트레이싱 캔버스 */
+/* 캔버스 공통 */
 .canvas-section {
-  flex: 2;
-  width: 100%;
-  max-width: 500px;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 6px 16px 10px 16px;
+  box-sizing: border-box;
 }
 
 .canvas-wrapper {
@@ -629,40 +614,180 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   background: #f8fafc;
-  border-radius: 32px;
-  border: 6px dashed #ff9ff3;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12), inset 0 0 20px rgba(0, 0, 0, 0.04);
+  border-radius: 28px;
+  border: 5px dashed #ff9ff3;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12), inset 0 0 16px rgba(0, 0, 0, 0.04);
   cursor: pointer;
+  touch-action: none;
 }
 
-/* 4. 하단 크레용 바 */
+/* 팔레트 공통 */
 .crayon-palette {
-  height: 60px;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 10px;
-  padding-bottom: 6px;
   z-index: 20;
   flex-shrink: 0;
 }
 
 .crayon-btn {
-  width: 36px;
-  height: 36px;
   border-radius: 50%;
   border: 3px solid #ffffff;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.18);
   cursor: pointer;
   transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 .crayon-btn.selected {
-  transform: translateY(-8px) scale(1.22);
+  transform: scale(1.22);
   border-color: #2d3436;
 }
 
-/* 완성 축하 팝업 */
+/* ========================================================
+   📱 [가로 모드 (Landscape)] - Grid 기반 2분할
+   ======================================================== */
+@media (orientation: landscape) {
+  .game-header {
+    padding: 6px 14px;
+  }
+  .cat-btn {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .progress-bar-bg {
+    width: 80px;
+    height: 16px;
+  }
+
+  /* 가로 모드에서는 CSS Grid로 좌/우 영역 완벽 배치 */
+  .game-body {
+    display: grid;
+    grid-template-columns: 36% 1fr;
+    grid-template-rows: 1fr auto;
+    padding: 10px 16px;
+    gap: 12px 16px;
+  }
+
+  /* 좌측 상단: 단어 카드 */
+  .word-showcase-section {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
+
+  .big-word-card {
+    width: 100%;
+    height: 100%;
+    padding: 10px 14px;
+    gap: 12px;
+  }
+
+  .image-box {
+    width: clamp(64px, 11vw, 90px);
+    height: clamp(64px, 11vw, 90px);
+  }
+
+  .main-word {
+    font-size: clamp(20px, 3.2vw, 28px);
+  }
+
+  .word-tip {
+    font-size: clamp(11px, 1.8vw, 14px);
+  }
+
+  /* 좌측 하단: 크레용 팔레트 (카드 아래 쏙 들어감) */
+  .crayon-palette {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+
+  .crayon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  /* 우측 전체: 대형 캔버스 */
+  .canvas-section {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
+}
+
+/* ========================================================
+   📱 [세로 모드 (Portrait)] - 상/중/하 분할
+   ======================================================== */
+@media (orientation: portrait) {
+  .game-body {
+    flex-direction: column;
+    padding: 8px 14px 10px 14px;
+    gap: 8px;
+  }
+
+  /* 상단 1: 단어 카드 */
+  .word-showcase-section {
+    width: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+    height: 18vh;
+    padding: 0;
+    flex-shrink: 0;
+  }
+
+  .big-word-card {
+    width: 100%;
+    height: 100%;
+    padding: 8px 16px;
+    gap: 16px;
+  }
+
+  .image-box {
+    width: clamp(60px, 16vw, 84px);
+    height: clamp(60px, 16vw, 84px);
+  }
+
+  .main-word {
+    font-size: clamp(22px, 5.5vw, 30px);
+  }
+
+  .word-tip {
+    font-size: clamp(12px, 3vw, 15px);
+  }
+
+  /* 중앙 2: 대형 캔버스 */
+  .canvas-section {
+    flex: 1;
+    width: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+    padding: 4px 0;
+  }
+
+  /* 하단 3: 크레용 팔레트 (선명하게 한 줄 노출) */
+  .crayon-palette {
+    width: 100%;
+    height: 56px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .crayon-btn {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+/* 축하 팝업 */
 .celebration-overlay {
   position: absolute;
   top: 0;
@@ -678,17 +803,17 @@ onUnmounted(() => {
 
 .celebration-badge {
   background: #ffffff;
-  border: 5px solid #fdcb6e;
-  padding: 16px 24px;
-  border-radius: 36px;
+  border: 4px solid #fdcb6e;
+  padding: 14px 22px;
+  border-radius: 30px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+  gap: 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
 }
 
 .big-emoji {
-  font-size: 40px;
+  font-size: 36px;
 }
 
 .cheer-wrap {
@@ -697,7 +822,7 @@ onUnmounted(() => {
 }
 
 .cheer-text {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 900;
   color: #ff4757;
 }
@@ -708,7 +833,7 @@ onUnmounted(() => {
   color: #2d3436;
 }
 
-/* 파티클 & 애니메이션 */
+/* 파티클 애니메이션 */
 .sparkle-particle {
   position: fixed;
   font-size: 22px;
@@ -748,12 +873,5 @@ onUnmounted(() => {
 @keyframes popIn {
   0% { transform: scale(0.4); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }
-}
-
-@media (max-width: 480px) {
-  .cat-btn { padding: 4px 8px; font-size: 11px; }
-  .progress-bar-bg { width: 80px; }
-  .crayon-btn { width: 30px; height: 30px; }
-  .word-showcase-section { max-height: 25vh; }
 }
 </style>

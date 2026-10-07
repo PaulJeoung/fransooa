@@ -21,7 +21,6 @@ function playBgm() {
     bgmRef.value.play().then(() => {
       isBgmPlaying.value = true;
     }).catch(() => {
-      // 브라우저 자동재생 정책으로 실패 시 대기
       isBgmPlaying.value = false;
     });
   }
@@ -37,7 +36,6 @@ function toggleBgm() {
   }
 }
 
-// 화면 첫 인터랙션 시 자동재생 차단 해제
 function handleFirstUserGesture() {
   if (bgmRef.value && !isBgmPlaying.value) {
     playBgm();
@@ -60,7 +58,7 @@ onUnmounted(() => {
   }
 });
 
-// --- 유아 맞춤 톡톡 튀는 독립 효과음 (Web Audio API) ---
+// --- Web Audio 효과음 ---
 function playPopSound() {
   try {
     if (!audioCtx) {
@@ -72,7 +70,7 @@ function playPopSound() {
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
 
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // 도, 미, 솔, 높은 도
+    const notes = [523.25, 659.25, 783.99, 1046.5];
     const note = notes[Math.floor(Math.random() * notes.length)];
 
     osc.type = 'sine';
@@ -87,12 +85,9 @@ function playPopSound() {
 
     osc.start();
     osc.stop(audioCtx.currentTime + 0.12);
-  } catch (e) {
-    // 오디오 미지원 환경 대응
-  }
+  } catch (e) {}
 }
 
-// 터치/클릭 시 별가루 이펙트 생성
 function triggerInteraction(char, event) {
   playPopSound();
   activeCard.value = char.id;
@@ -127,21 +122,19 @@ function triggerInteraction(char, event) {
     <!-- 배경 오버레이 -->
     <div class="bg-overlay"></div>
 
-    <!-- 배경음악 오디오 태그 (반복 재생) -->
+    <!-- 배경음악 오디오 -->
     <audio ref="bgmRef" src="/assets/sounds/rhythm_loop.mp3" loop preload="auto"></audio>
 
-    <!-- FloatingSnb 위에 배치되는 BGM ON/OFF 버튼 -->
+    <!-- BGM 토글 버튼 -->
     <button
       class="bgm-toggle-btn"
       :class="{ 'bgm-off': !isBgmPlaying }"
       aria-label="배경음악 켜기/끄기"
       @click="toggleBgm"
     >
-      <!-- 음악 켜짐 아이콘 -->
       <svg v-if="isBgmPlaying" class="bgm-icon" viewBox="0 0 24 24" fill="currentColor">
         <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
       </svg>
-      <!-- 음악 꺼짐 아이콘 -->
       <svg v-else class="bgm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M9 18V5l12-2v13" />
         <circle cx="6" cy="18" r="3" fill="currentColor" />
@@ -150,8 +143,9 @@ function triggerInteraction(char, event) {
       </svg>
     </button>
 
-    <div class="main-content">
-      <!-- 메인 타이틀 바운스 박스 -->
+    <!-- 중앙/상단 메인 컨텐츠 영역 -->
+    <main class="main-content">
+      <!-- 메인 타이틀 박스 -->
       <div class="title-container">
         <span class="rainbow-badge">🎪 fransooa`s playground 🎪</span>
         <h1 class="main-title">우리 같이 놀아요~</h1>
@@ -168,7 +162,6 @@ function triggerInteraction(char, event) {
           @pointerdown="triggerInteraction(char, $event)"
         >
           <span class="card-icon">{{ char.icon }}</span>
-          <!-- <span class="card-name">{{ char.name }}</span> -->
 
           <Transition name="bubble-pop">
             <div v-if="activeCard === char.id" class="speech-bubble">
@@ -177,9 +170,9 @@ function triggerInteraction(char, event) {
           </Transition>
         </div>
       </div>
-    </div>
+    </main>
 
-    <!-- 별가루 파티클 컨테이너 -->
+    <!-- 별가루 파티클 -->
     <div
       v-for="sparkle in sparkles"
       :key="sparkle.id"
@@ -197,18 +190,20 @@ function triggerInteraction(char, event) {
 </template>
 
 <style scoped>
-/* 기본 가로 방향 배경 (데스크탑, 태블릿 가로, 모바일 가로) */
+/* 기본 가로 방향 배경 */
 .home-screen {
   position: relative;
   width: 100vw;
   height: 100vh;
-  background-image: url('/images/main_horizon.png'); /* 또는 '/main_horizon.png' */
+  background-image: url('/images/main_horizon.png');
   background-size: cover;
   background-position: center bottom;
   background-repeat: no-repeat;
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-start; /* 상단 여백을 일정하게 유지 */
+  padding-top: max(16px, env(safe-area-inset-top));
+  box-sizing: border-box;
   overflow: hidden;
   touch-action: manipulation;
 }
@@ -223,13 +218,13 @@ function triggerInteraction(char, event) {
   pointer-events: none;
 }
 
-/* FloatingSnb(bottom: 20px, left: 20px) 바로 위에 배치되는 64px 원형 버튼 */
+/* FloatingSnb 위에 배치되는 BGM 버튼 */
 .bgm-toggle-btn {
   position: fixed;
   left: 20px;
-  bottom: 96px; /* FloatingSnb(64px) + 여백(12px) + 기본 bottom(20px) */
-  width: 64px;
-  height: 64px;
+  bottom: 96px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   background: #1dd1a1;
   color: #ffffff;
@@ -252,89 +247,95 @@ function triggerInteraction(char, event) {
 }
 
 .bgm-icon {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
 }
 
+/* 
+  ✨ 핵심: 메인 콘텐츠 래퍼
+  - margin-bottom: 500px 제거
+  - 화면 상단에서 컴팩트하게 하나로 뭉치도록 구성
+*/
 .main-content {
   position: relative;
   z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 90%;
-  margin-bottom: 500px;
+  gap: 12px;
+  max-width: 95vw;
 }
 
+/* 상단 타이틀 컨테이너 */
 .title-container {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(8px);
-  border: 4px solid #ffffff;
-  padding: 16px 28px;
-  border-radius: 36px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.8);
+  border: 3px solid #ffffff;
+  padding: 8px 22px;
+  border-radius: 30px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15), inset 0 2px 0 rgba(255, 255, 255, 0.8);
   animation: floatTitle 3s ease-in-out infinite alternate;
-  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 @keyframes floatTitle {
   0% { transform: translateY(0); }
-  100% { transform: translateY(-8px); }
+  100% { transform: translateY(-5px); }
 }
 
 .rainbow-badge {
   display: inline-block;
   background: linear-gradient(90deg, #ff7675, #fdcb6e, #55efc4, #74b9ff, #a29bfe);
   color: #2d3436;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 900;
-  padding: 4px 14px;
+  padding: 3px 12px;
   border-radius: 999px;
-  margin-bottom: 8px;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  white-space: nowrap;
 }
 
 .main-title {
-  font-size: clamp(24px, 5vw, 38px);
+  font-size: clamp(20px, 4vw, 32px);
   font-weight: 900;
   color: #17a0df;
   text-align: center;
   letter-spacing: -0.5px;
-  text-shadow: 2px 2px 0 #ffffff, 4px 4px 0 #ffeaa7;
-  margin: 4px 0 8px 0;
+  text-shadow: 2px 2px 0 #ffffff, 3px 3px 0 #ffeaa7;
+  margin: 4px 0 2px 0;
+  white-space: nowrap;
 }
 
+/* 캐릭터 카드 리스트 */
 .char-showcase {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
-  gap: 14px;
-  max-width: 600px;
+  align-items: center;
+  gap: 12px;
 }
 
 .char-card {
   position: relative;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(4px);
-  padding: 10px 18px;
-  border-radius: 26px;
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--theme-color);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15), 0 4px 0 var(--theme-color);
+  width: 58px;
+  height: 58px;
+  border-radius: 20px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15), 0 3px 0 var(--theme-color);
   border: 3px solid #ffffff;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  text-align: center;
-  gap: 8px;
   user-select: none;
   transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 .char-card:hover {
-  transform: translateY(-4px) scale(1.05);
+  transform: translateY(-3px) scale(1.06);
 }
 
 .char-card:active,
@@ -343,35 +344,37 @@ function triggerInteraction(char, event) {
 }
 
 .card-icon {
-  font-size: 24px;
+  font-size: 30px;
+  line-height: 1;
 }
 
+/* 말풍선 */
 .speech-bubble {
   position: absolute;
-  top: -46px;
+  bottom: -46px; /* 가로 모드 상단 배치 시 말풍선이 화면 밖으로 나가지 않도록 아래 방향으로 노출 */
   left: 50%;
   transform: translateX(-50%);
   background: #2d3436;
   color: #ffffff;
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 800;
-  padding: 6px 14px;
-  border-radius: 16px;
+  padding: 6px 12px;
+  border-radius: 14px;
   white-space: nowrap;
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.25);
   pointer-events: none;
-  z-index: 20;
+  z-index: 50;
 }
 
 .speech-bubble::after {
   content: '';
   position: absolute;
-  bottom: -6px;
+  top: -6px;
   left: 50%;
   transform: translateX(-50%);
-  border-width: 6px 6px 0;
+  border-width: 0 6px 6px;
   border-style: solid;
-  border-color: #2d3436 transparent transparent;
+  border-color: transparent transparent #2d3436;
 }
 
 .bubble-pop-enter-active,
@@ -381,9 +384,10 @@ function triggerInteraction(char, event) {
 .bubble-pop-enter-from,
 .bubble-pop-leave-to {
   opacity: 0;
-  transform: translate(-50%, 10px) scale(0.7);
+  transform: translate(-50%, -8px) scale(0.7);
 }
 
+/* 별가루 파티클 */
 .sparkle-particle {
   position: fixed;
   font-size: 22px;
@@ -403,23 +407,72 @@ function triggerInteraction(char, event) {
   }
 }
 
-@media (max-width: 480px) {
-  .title-container {
-    padding: 12px 18px;
-    border-radius: 28px;
+/* 📱 1. 가로 모드 (데스크톱, 태블릿 가로, 모바일 가로) */
+@media (orientation: landscape) {
+  .home-screen {
+    padding-top: 10px;
   }
-  .char-card {
-    padding: 8px 14px;
-    font-size: 14px;
+  
+  /* 화면 세로가 짧은 모바일 가로 환경 (높이 500px 이하)에서는 타이틀과 카드를 좌우 한 줄로 통합 */
+  @media (max-height: 520px) {
+    .main-content {
+      flex-direction: row;
+      gap: 16px;
+      align-items: center;
+    }
+    .title-container {
+      padding: 6px 16px;
+      margin-bottom: 0;
+    }
+    .main-title {
+      font-size: 20px;
+    }
+    .rainbow-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+    }
+    .char-card {
+      width: 48px;
+      height: 48px;
+    }
+    .card-icon {
+      font-size: 24px;
+    }
   }
 }
 
-/* 세로 모드 대응 (모바일 세로, 태블릿 세로) */
+/* 📱 2. 세로 모드 대응 (모바일 세로, 태블릿 세로) */
 @media (orientation: portrait) {
   .home-screen {
-    background-image: url('/images/main_vertical.png'); /* 또는 '/main_vertical.png' */
+    background-image: url('/images/main_vertical.png');
     background-position: center center;
+    padding-top: max(32px, env(safe-area-inset-top));
+  }
+
+  .main-content {
+    gap: 18px;
+  }
+
+  .title-container {
+    padding: 12px 24px;
+  }
+
+  .main-title {
+    font-size: 26px;
+  }
+
+  .char-card {
+    width: 64px;
+    height: 64px;
+  }
+
+  .card-icon {
+    font-size: 32px;
+  }
+
+  /* 세로 모드에서는 카드 아래 그림 공간이 많으므로 위/아래 말풍선 모두 자연스럽습니다 */
+  .speech-bubble {
+    bottom: -50px;
   }
 }
-
 </style>
