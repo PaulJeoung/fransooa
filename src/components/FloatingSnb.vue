@@ -1,5 +1,8 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import AppIcon from './AppIcon.vue';
+import { MENUS } from '../menus.js';
+import { sfx, soundSettings } from '../utils/audio.js';
 
 const isOpen = ref(false);
 const isLandscapeOrDesktop = ref(false);
@@ -15,7 +18,11 @@ let initialPosX = 20;
 let initialPosY = 20;
 let hasMoved = false;
 
+// 가로 전용 메뉴는 가로 모드/데스크톱에서만 노출
+const visibleMenus = computed(() => MENUS.filter(m => !m.landscapeOnly || isLandscapeOrDesktop.value));
+
 function selectMenu(target) {
+  sfx.tap();
   emit('navigate', target);
   isOpen.value = false;
 }
@@ -83,7 +90,15 @@ function onTouchEnd() {
 function handleBtnClick() {
   if (!hasMoved) {
     isOpen.value = !isOpen.value;
+    if (isOpen.value) sfx.menuOpen();
+    else sfx.menuClose();
   }
+}
+
+// 배경음악 / 효과음 켜고 끄기 (설정은 기기에 저장됨)
+function toggleSound(kind) {
+  soundSettings[kind] = !soundSettings[kind];
+  sfx.tap();
 }
 
 onMounted(() => {
@@ -107,50 +122,37 @@ onUnmounted(() => {
     <!-- 펼침 메뉴 리스트 -->
     <Transition name="snb-pop">
       <div v-if="isOpen" class="snb-menu">
-
-        <button class="snb-item home-btn" @click="selectMenu('home')">
-          <span class="menu-icon">🏠</span>
-          <span class="menu-label">메인 놀이터</span>
-        </button>
-
-        <button class="snb-item" @click="selectMenu('animal-piano')">
-          <span class="menu-icon">🎹</span>
-          <span class="menu-label">퐁퐁 동물 피아노</span>
-        </button>
-
-        <button class="snb-item" @click="selectMenu('trace-drawing')">
-          <span class="menu-icon">✏️</span>
-          <span class="menu-label">한글·숫자 그리기</span>
-        </button>
-
-        <button class="snb-item" @click="selectMenu('magic-drawing')">
-          <span class="menu-icon">🎨</span>
-          <span class="menu-label">쓱쓱 싹싹 매직 손가락</span>
-        </button>
-
-        <button class="snb-item" @click="selectMenu('emoji-pop')">
-          <span class="menu-icon">🎈</span>
-          <span class="menu-label">비누방울 팡팡</span>
-        </button>
-
-        <button class="snb-item" @click="selectMenu('fransooa-puzzle')">
-          <span class="menu-icon">🧩</span>
-          <span class="menu-label">프랑수아를 맞춰요</span>
-        </button>
-
-        <button class="snb-item" @click="selectMenu('card-match')">
-          <span class="menu-icon">🎴</span>
-          <span class="menu-label">짝꿍 찾기 놀이</span>
-        </button>
-
-        <!-- 가로 모드 / 데스크톱 환경에서만 정상 노출 -->
+        <!-- 메뉴 목록은 src/menus.js 에서 관리 -->
         <button
-          v-if="isLandscapeOrDesktop"
-          class="snb-item versus-btn"
-          @click="selectMenu('emoji-pop-versus')"
+          v-for="menu in visibleMenus"
+          :key="menu.id"
+          class="snb-item"
+          :class="{ 'home-btn': menu.style === 'home', 'versus-btn': menu.style === 'versus' }"
+          @click="selectMenu(menu.id)"
         >
-          <span class="menu-icon">⚔️</span>
-          <span class="menu-label">비누방울 팡팡 대결 🔥</span>
+          <span class="menu-icon"><AppIcon :name="menu.icon" /></span>
+          <span class="menu-label">
+            {{ menu.label }}<template v-if="menu.labelIcon"> <AppIcon :name="menu.labelIcon" /></template>
+          </span>
+        </button>
+
+        <!-- 소리 설정 -->
+        <div class="snb-divider"></div>
+        <button
+          class="snb-item sound-toggle"
+          :class="{ off: !soundSettings.bgm }"
+          @click="toggleSound('bgm')"
+        >
+          <span class="menu-icon"><AppIcon name="notes" /></span>
+          <span class="menu-label">배경음악 {{ soundSettings.bgm ? '켜짐' : '꺼짐' }}</span>
+        </button>
+        <button
+          class="snb-item sound-toggle"
+          :class="{ off: !soundSettings.sfx }"
+          @click="toggleSound('sfx')"
+        >
+          <span class="menu-icon"><AppIcon name="note" /></span>
+          <span class="menu-label">효과음 {{ soundSettings.sfx ? '켜짐' : '꺼짐' }}</span>
         </button>
       </div>
     </Transition>
@@ -164,8 +166,8 @@ onUnmounted(() => {
       @mousedown="onTouchStart"
       @click="handleBtnClick"
     >
-      <span v-if="isOpen" class="btn-symbol close-symbol">✕</span>
-      <span v-else class="btn-symbol menu-symbol" style="top: 2px;">☰</span>
+      <span v-if="isOpen" class="btn-symbol close-symbol"><AppIcon name="close" /></span>
+      <span v-else class="btn-symbol menu-symbol"><AppIcon name="menu" /></span>
     </button>
   </nav>
 </template>
@@ -285,6 +287,31 @@ onUnmounted(() => {
 
 .snb-item.home-btn .menu-label {
   color: #ffffff;
+}
+
+/* 소리 설정 토글 */
+.snb-divider {
+  height: 2px;
+  background: #f1f2f6;
+  margin: 2px 4px;
+  flex-shrink: 0;
+}
+
+.snb-item.sound-toggle {
+  background: #e3fafc;
+}
+
+.snb-item.sound-toggle.off {
+  background: #f1f2f6;
+}
+
+.snb-item.sound-toggle.off .menu-icon {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+
+.snb-item.sound-toggle.off .menu-label {
+  color: #a4b0be;
 }
 
 .snb-item.versus-btn {

@@ -1,20 +1,29 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
+import { playNote, playNotes, sfx } from '../../utils/audio.js';
+import { ALL_FRIEND_IMAGES } from '../../assets/friends.js';
+import AppIcon from '../AppIcon.vue';
 
 const TRACE_IDS = [
   'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12', 'c13', 'c14',
   'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13', 'v14',
   'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9', 'n10', 'n11', 'n12', 'n13', 'n14', 'n15', 'n16', 'n17', 'n18', 'n19', 'n20',
   'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a12', 'a13', 'a14', 'a15', 'a16', 'a17', 'a18', 'a19', 'a20', 'a21', 'a22', 'a23', 'a24', 'a25', 'a26',
-  'ca1', 'ca2', 'ca3', 'ca4', 'ca5', 'ca6', 'ca7'
+  'ca3', 'ca4', 'ca5', 'ca6'
+];
+
+// 비누방울 속 이미지 후보 (한글·숫자·영어 그림 + 자체 캐릭터)
+const BUBBLE_IMAGES = [
+  ...TRACE_IDS.map(id => `/images/trace/${id}.png`),
+  ...ALL_FRIEND_IMAGES
 ];
 
 const PRAISE_LIST = [
-  { text: '🎺 빵빠레!', color: '#ff3838', type: 'fanfare' },
-  { text: '🎉 야호~!', color: '#2ed573', type: 'cheer' },
-  { text: '⭐ 멋져!', color: '#ffa502', type: 'awesome' },
-  { text: '👏 최고야!', color: '#1e90ff', type: 'great' },
-  { text: '✨ 대단해!', color: '#9b59b6', type: 'super' }
+  { icon: 'trumpet', text: '빵빠레!', color: '#ff3838', type: 'fanfare' },
+  { icon: 'party', text: '야호~!', color: '#2ed573', type: 'cheer' },
+  { icon: 'star', text: '멋져!', color: '#ffa502', type: 'awesome' },
+  { icon: 'clap', text: '최고야!', color: '#1e90ff', type: 'great' },
+  { icon: 'sparkle', text: '대단해!', color: '#9b59b6', type: 'super' }
 ];
 
 const score = ref(0);
@@ -33,112 +42,43 @@ const isBursting = ref(false);
 let spawnTimer = null;
 let gameTimer = null;
 let burstIntervalTimer = null;
-let audioCtx = null;
 let comboCount = 0;
 let lastPopTime = 0;
 
-function initAudio() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-}
-
-// 뿅뿅 팝 사운드
+// 뿅뿅 팝 사운드 (빠르게 연속으로 터뜨리면 음이 점점 올라감)
 function playPopSound() {
-  try {
-    initAudio();
-    const now = Date.now();
-    comboCount = (now - lastPopTime < 350) ? Math.min(comboCount + 1, 6) : 0;
-    lastPopTime = now;
+  const now = Date.now();
+  comboCount = (now - lastPopTime < 350) ? Math.min(comboCount + 1, 6) : 0;
+  lastPopTime = now;
 
-    const baseFreq = 587.33;
-    const startFreq = baseFreq * (1 + comboCount * 0.12);
-
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(startFreq, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(startFreq * 1.6, audioCtx.currentTime + 0.1);
-
-    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.1);
-  } catch (e) {}
+  const startFreq = 587.33 * (1 + comboCount * 0.12);
+  playNote({ freq: startFreq, endFreq: startFreq * 1.6, volume: 0.3, duration: 0.1 });
 }
 
 // 인게임 축하 효과음
 function playPraiseSound(type) {
-  try {
-    initAudio();
-    const notes = type === 'fanfare'
-      ? [523.25, 659.25, 783.99, 1046.50]
-      : [659.25, 880.00, 1174.66];
-
-    notes.forEach((freq, idx) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = type === 'fanfare' ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.22);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.22);
-      }, idx * 75);
-    });
-  } catch (e) {}
+  const notes = type === 'fanfare'
+    ? [523.25, 659.25, 783.99, 1046.50]
+    : [659.25, 880.00, 1174.66];
+  playNotes(notes, 75, {
+    type: type === 'fanfare' ? 'triangle' : 'sine',
+    volume: 0.25,
+    duration: 0.22
+  });
 }
 
 // 종료 시 축하 팡파레 멜로디 (도-미-솔-도-솔-도)
 function playGameOverFanfare() {
-  try {
-    initAudio();
-    const fanfareNotes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
-    const timings = [0, 120, 240, 360, 520, 680];
-
-    fanfareNotes.forEach((freq, idx) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.35);
-      }, timings[idx]);
-    });
-  } catch (e) {}
+  playNotes(
+    [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50],
+    [0, 120, 240, 360, 520, 680],
+    { type: 'triangle', volume: 0.35, endVolume: 0.001, duration: 0.35 }
+  );
 }
 
 // 5초 남았을 때 째깍 경고 비프음
 function playWarningTick() {
-  try {
-    initAudio();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.08);
-  } catch (e) {}
+  playNote({ freq: 880, volume: 0.15, duration: 0.08 });
 }
 
 // 비누방울 스폰
@@ -146,8 +86,7 @@ function spawnTarget(isBurst = false) {
   if (!isPlaying.value || isGameOver.value) return;
 
   const id = Date.now() + Math.random();
-  const randomId = TRACE_IDS[Math.floor(Math.random() * TRACE_IDS.length)];
-  const imageSrc = `/images/trace/${randomId}.png`;
+  const imageSrc = BUBBLE_IMAGES[Math.floor(Math.random() * BUBBLE_IMAGES.length)];
 
   const minX = 10, maxX = 90;
   const minY = 18, maxY = 82;
@@ -203,7 +142,7 @@ function triggerBubbleBurst() {
 
 // 파티클 & 팝업 연출
 function createEffects(x, y) {
-  const sparkleIcons = ['✨', '⭐', '🍉', '💖', '🎉'];
+  const sparkleIcons = ['sparkle', 'star', 'heart', 'party', 'star-glow'];
   const newSparkles = Array.from({ length: 7 }).map(() => ({
     id: Math.random(),
     icon: sparkleIcons[Math.floor(Math.random() * sparkleIcons.length)],
@@ -229,6 +168,7 @@ function createEffects(x, y) {
 
     const praiseItem = {
       id: Math.random(),
+      icon: praise.icon,
       text: praise.text,
       color: praise.color,
       x: Math.max(80, Math.min(window.innerWidth - 80, x)),
@@ -266,6 +206,7 @@ function clearAllTimers() {
 }
 
 function setMode(seconds) {
+  sfx.tap();
   selectedMode.value = seconds;
   startGame();
 }
@@ -324,7 +265,7 @@ onUnmounted(() => {
     <header class="game-header">
       <!-- 좌측 점수 -->
       <div class="score-badge">
-        <span class="star-icon">⭐</span>
+        <span class="star-icon"><AppIcon name="star" /></span>
         <span>{{ score }}</span>
       </div>
 
@@ -351,15 +292,15 @@ onUnmounted(() => {
 
       <!-- 우측 모래시계 & 시간 배지 -->
       <div class="timer-badge" :class="{ 'timer-urgent': timeLeft <= 5 }">
-        <span class="hourglass-icon">⏳</span>
+        <span class="hourglass-icon"><AppIcon name="hourglass" /></span>
         <span class="time-text">{{ timeLeft }}초</span>
       </div>
     </header>
 
     <!-- 배경 구름 -->
-    <div class="cloud cloud-1">☁️</div>
-    <div class="cloud cloud-2">☁️</div>
-    <div class="cloud cloud-3">☁️</div>
+    <div class="cloud cloud-1"><AppIcon name="cloud" /></div>
+    <div class="cloud cloud-2"><AppIcon name="cloud" /></div>
+    <div class="cloud cloud-3"><AppIcon name="cloud" /></div>
 
     <!-- 비누방울 플레이 영역 -->
     <main class="game-area">
@@ -401,7 +342,7 @@ onUnmounted(() => {
       class="praise-float"
       :style="{ left: pr.x + 'px', top: pr.y + 'px', color: pr.color }"
     >
-      {{ pr.text }}
+      <AppIcon :name="pr.icon" /> {{ pr.text }}
     </div>
 
     <!-- 파티클 -->
@@ -416,7 +357,7 @@ onUnmounted(() => {
         '--ty': sparkle.ty
       }"
     >
-      {{ sparkle.icon }}
+      <AppIcon :name="sparkle.icon" />
     </div>
 
     <!-- 5초 임박 전체화면 붉은빛 플래시 오버레이 -->
@@ -426,8 +367,8 @@ onUnmounted(() => {
     <Transition name="result-pop">
       <div v-if="isGameOver" class="result-modal-backdrop">
         <div class="result-card">
-          <div class="thumb-icon">👍</div>
-          <h2 class="result-title">대단해요~ 엄지척! 🎉</h2>
+          <div class="thumb-icon"><AppIcon name="thumbs-up" /></div>
+          <h2 class="result-title">대단해요~ 엄지척! <AppIcon name="party" /></h2>
           <div class="final-score-box">
             <span class="final-label">총 점수</span>
             <span class="final-score-num">{{ score }}점</span>
@@ -435,7 +376,7 @@ onUnmounted(() => {
           <p class="result-subtext">비누방울을 팡팡 정말 잘 터트렸어요!</p>
           <div class="result-actions">
             <button class="cute-btn restart-btn" @click="startGame">
-              한 번 더 하기! 🚀
+              한 번 더 하기! <AppIcon name="rocket" />
             </button>
           </div>
         </div>

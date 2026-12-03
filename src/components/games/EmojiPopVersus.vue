@@ -1,12 +1,27 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
+import { playNote, playNotes, sfx } from '../../utils/audio.js';
+import { ALL_FRIEND_IMAGES, FRIENDS } from '../../assets/friends.js';
+import AppIcon from '../AppIcon.vue';
+
+// 팀 캐릭터 이미지
+const TEAM_IMG = {
+  1: FRIENDS.fruit.find(f => f.id === 'strawberry').image,
+  2: FRIENDS.fruit.find(f => f.id === 'watermelon').image
+};
 
 const TRACE_IDS = [
   'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12', 'c13', 'c14',
   'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13', 'v14',
   'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9', 'n10', 'n11', 'n12', 'n13', 'n14', 'n15', 'n16', 'n17', 'n18', 'n19', 'n20',
   'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a12', 'a13', 'a14', 'a15', 'a16', 'a17', 'a18', 'a19', 'a20', 'a21', 'a22', 'a23', 'a24', 'a25', 'a26',
-  'ca1', 'ca2', 'ca3', 'ca4', 'ca5', 'ca6', 'ca7'
+  'ca3', 'ca4', 'ca5', 'ca6'
+];
+
+// 비누방울 속 이미지 후보 (한글·숫자·영어 그림 + 자체 캐릭터)
+const BUBBLE_IMAGES = [
+  ...TRACE_IDS.map(id => `/images/trace/${id}.png`),
+  ...ALL_FRIEND_IMAGES
 ];
 
 const score1 = ref(0);
@@ -24,75 +39,23 @@ const scorePops = ref([]);
 
 let spawnTimer = null;
 let gameTimer = null;
-let audioCtx = null;
-
-function initAudio() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-}
 
 // 팝 사운드 (선수별 톤 구분: 1P 기본톤, 2P 살짝 높은 피치)
 function playPopSound(player) {
-  try {
-    initAudio();
-    const baseFreq = player === 1 ? 587.33 : 659.25;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.6, audioCtx.currentTime + 0.09);
-
-    gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.09);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.09);
-  } catch (e) {}
+  const baseFreq = player === 1 ? 587.33 : 659.25;
+  playNote({ freq: baseFreq, endFreq: baseFreq * 1.6, volume: 0.28, duration: 0.09 });
 }
 
 function playWarningTick() {
-  try {
-    initAudio();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(987.77, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.08);
-  } catch (e) {}
+  playNote({ freq: 987.77, type: 'triangle', volume: 0.18, duration: 0.08 });
 }
 
 function playGameOverFanfare() {
-  try {
-    initAudio();
-    const fanfareNotes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
-    const timings = [0, 110, 220, 330, 480, 640];
-    fanfareNotes.forEach((freq, idx) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.35);
-      }, timings[idx]);
-    });
-  } catch (e) {}
+  playNotes(
+    [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50],
+    [0, 110, 220, 330, 480, 640],
+    { type: 'triangle', volume: 0.35, endVolume: 0.001, duration: 0.35 }
+  );
 }
 
 // 비누방울 스폰 (좌/우 진영 구분)
@@ -100,8 +63,7 @@ function spawnTargetForSide(playerSide) {
   if (!isPlaying.value || isGameOver.value) return;
 
   const id = Date.now() + Math.random();
-  const randomId = TRACE_IDS[Math.floor(Math.random() * TRACE_IDS.length)];
-  const imageSrc = `/images/trace/${randomId}.png`;
+  const imageSrc = BUBBLE_IMAGES[Math.floor(Math.random() * BUBBLE_IMAGES.length)];
 
   // 1P: 5% ~ 45%, 2P: 55% ~ 95%
   const minX = playerSide === 1 ? 6 : 56;
@@ -167,7 +129,7 @@ function handlePop(target, e) {
   const clientY = e.clientY || (e.touches && e.touches[0]?.clientY) || (window.innerHeight * (target.y / 100));
 
   // 파티클 및 스코어 이펙트
-  const sparkleIcons = player === 1 ? ['🍓', '✨', '💖', '⭐'] : ['🍉', '✨', '💎', '⭐'];
+  const sparkleIcons = player === 1 ? ['heart', 'sparkle', 'star', 'candy'] : ['gem', 'sparkle', 'star', 'wave'];
   const newSparkles = Array.from({ length: 6 }).map(() => ({
     id: Math.random(),
     icon: sparkleIcons[Math.floor(Math.random() * sparkleIcons.length)],
@@ -199,6 +161,7 @@ function clearAllTimers() {
 }
 
 function setMode(seconds) {
+  sfx.tap();
   selectedMode.value = seconds;
   startGame();
 }
@@ -286,7 +249,7 @@ onUnmounted(() => {
     <!-- 가로 모드 강제 방어 오버레이 -->
     <div v-if="isPortrait" class="rotate-lock-guard">
       <div class="rotate-card">
-        <span class="rotate-icon">📱 🔄</span>
+        <span class="rotate-icon"><AppIcon name="rotate-phone" /></span>
         <h2>화면을 가로로 돌려주세요!</h2>
         <p>1:1 대결 모드는 가로 화면에서만 신나게 즐길 수 있어요!</p>
       </div>
@@ -295,7 +258,8 @@ onUnmounted(() => {
     <!-- 중앙 분할선 & 센터 대결 엠블럼 -->
     <div class="split-divider">
       <div class="vs-badge" :class="{ 'vs-burst': isBooster }">
-        {{ isBooster ? '🔥 부스터!' : 'VS' }}
+        <template v-if="isBooster"><AppIcon name="fire" /> 부스터!</template>
+        <template v-else>VS</template>
       </div>
     </div>
 
@@ -303,14 +267,14 @@ onUnmounted(() => {
     <section class="player-zone p1-zone">
       <div class="sky-decor-layer">
         <div class="sun-glow p1-glow"></div>
-        <div class="floating-cloud cloud-a1">☁️</div>
-        <div class="floating-cloud cloud-a2">☁️</div>
-        <div class="floating-cloud cloud-a3">☁️</div>
-        <div class="floating-star star-1">✨</div>
+        <div class="floating-cloud cloud-a1"><AppIcon name="cloud" /></div>
+        <div class="floating-cloud cloud-a2"><AppIcon name="cloud" /></div>
+        <div class="floating-cloud cloud-a3"><AppIcon name="cloud" /></div>
+        <div class="floating-star star-1"><AppIcon name="sparkle" /></div>
       </div>
       <div class="player-hud">
-        <span class="p-tag p1-tag">🍓딸기팀🍓</span>
-        <div class="score-pill p1-score">⭐ {{ score1 }}</div>
+        <span class="p-tag p1-tag"><img :src="TEAM_IMG[1]" alt="" class="team-img" />딸기팀<img :src="TEAM_IMG[1]" alt="" class="team-img" /></span>
+        <div class="score-pill p1-score"><AppIcon name="star" /> {{ score1 }}</div>
       </div>
     </section>
 
@@ -318,14 +282,14 @@ onUnmounted(() => {
     <section class="player-zone p2-zone">
       <div class="sky-decor-layer">
         <div class="sun-glow p2-glow"></div>
-        <div class="floating-cloud cloud-b1">☁️</div>
-        <div class="floating-cloud cloud-b2">☁️</div>
-        <div class="floating-cloud cloud-b3">☁️</div>
-        <div class="floating-star star-2">✨</div>
+        <div class="floating-cloud cloud-b1"><AppIcon name="cloud" /></div>
+        <div class="floating-cloud cloud-b2"><AppIcon name="cloud" /></div>
+        <div class="floating-cloud cloud-b3"><AppIcon name="cloud" /></div>
+        <div class="floating-star star-2"><AppIcon name="sparkle" /></div>
       </div>
       <div class="player-hud">
-        <div class="score-pill p2-score">⭐ {{ score2 }}</div>
-        <span class="p-tag p2-tag">🍉수박팀🍉</span>
+        <div class="score-pill p2-score"><AppIcon name="star" /> {{ score2 }}</div>
+        <span class="p-tag p2-tag"><img :src="TEAM_IMG[2]" alt="" class="team-img" />수박팀<img :src="TEAM_IMG[2]" alt="" class="team-img" /></span>
       </div>
     </section>
 
@@ -336,7 +300,7 @@ onUnmounted(() => {
         <button class="mode-btn" :class="{ active: selectedMode === 30 }" @click="setMode(30)">30초</button>
       </div>
       <div class="timer-badge" :class="{ urgent: timeLeft <= 5 }">
-        <span class="hourglass">⏳</span>
+        <span class="hourglass"><AppIcon name="hourglass" /></span>
         <span>{{ timeLeft }}초</span>
       </div>
     </header>
@@ -382,7 +346,7 @@ onUnmounted(() => {
       class="sparkle-particle"
       :style="{ left: sparkle.x + 'px', top: sparkle.y + 'px', '--tx': sparkle.tx, '--ty': sparkle.ty }"
     >
-      {{ sparkle.icon }}
+      <AppIcon :name="sparkle.icon" />
     </div>
 
     <!-- 5초 부스터 불꽃 플래시 오버레이 -->
@@ -393,24 +357,26 @@ onUnmounted(() => {
       <div v-if="isGameOver" class="result-backdrop">
         <div class="result-card">
           <div class="result-icon">
-            {{ score1 === score2 ? '🤝' : (score1 > score2 ? '🍓' : '🍉') }}
+            <AppIcon v-if="score1 === score2" name="handshake" />
+            <img v-else :src="TEAM_IMG[score1 > score2 ? 1 : 2]" alt="" class="team-img" />
           </div>
           <h2 class="result-title">
-            {{ score1 === score2 ? '사이좋게 무승부!' : (score1 > score2 ? '🍓딸기팀 승리! 🎉' : '🍉수박팀 승리! 🎉') }}
+            {{ score1 === score2 ? '사이좋게 무승부!' : (score1 > score2 ? '딸기팀 승리!' : '수박팀 승리!') }}
+            <AppIcon v-if="score1 !== score2" name="party" />
           </h2>
           <div class="vs-final-board">
             <div class="final-player p1-box">
-              <span class="p-name">🍓딸기팀</span>
+              <span class="p-name"><img :src="TEAM_IMG[1]" alt="" class="team-img" />딸기팀</span>
               <span class="p-score">{{ score1 }}점</span>
             </div>
             <span class="final-vs">:</span>
             <div class="final-player p2-box">
-              <span class="p-name">🍉수박팀</span>
+              <span class="p-name"><img :src="TEAM_IMG[2]" alt="" class="team-img" />수박팀</span>
               <span class="p-score">{{ score2 }}점</span>
             </div>
           </div>
-          <p class="result-subtext">둘 다 팡팡 너무 잘 터트렸어요! 엄지척 👍</p>
-          <button class="cute-btn" @click="startGame">한 번 더 대결하기! 🚀</button>
+          <p class="result-subtext">둘 다 팡팡 너무 잘 터트렸어요! 엄지척 <AppIcon name="thumbs-up" /></p>
+          <button class="cute-btn" @click="startGame">한 번 더 대결하기! <AppIcon name="rocket" /></button>
         </div>
       </div>
     </Transition>
@@ -418,6 +384,17 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* 팀 캐릭터 이미지 (이모지 자리 대체, 글자 크기 기준) */
+.team-img {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.3em;
+  object-fit: contain;
+  vertical-align: middle;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
 .versus-view {
   width: 100vw;
   height: 100vh;

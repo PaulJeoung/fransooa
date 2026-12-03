@@ -1,5 +1,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { playNote, playNotes, sfx } from '../../utils/audio.js';
+import AppIcon from '../AppIcon.vue';
 
 const TOTAL_PUZZLES = 32;
 const PUZZLE_ITEMS = Array.from({ length: TOTAL_PUZZLES }, (_, i) => {
@@ -7,7 +9,7 @@ const PUZZLE_ITEMS = Array.from({ length: TOTAL_PUZZLES }, (_, i) => {
   return {
     id: num,
     title: `퍼즐 친구 ${num}`,
-    sound: '우와 성공!! 🌟',
+    sound: '우와 성공!!',
     image: `/images/fransooa/${num}.png`
   };
 });
@@ -36,76 +38,33 @@ const selectedDuration = ref(60);
 const timeLeft = ref(60);
 const isWarning = ref(false);
 let timer = null;
+let nextRoundTimeout = null;
 
 // 드래그 제어
 let activeDragId = null;
 let dragOffset = { x: 0, y: 0 };
-let audioCtx = null;
 
-function initAudio() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-}
+// 퍼즐 기본 음색 (삼각파, 0.3초)
+const PUZZLE_TONE = { type: 'triangle', volume: 0.2, endVolume: 0.001, duration: 0.3 };
 
 function playTone(freq = 523.25) {
-  try {
-    initAudio();
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(0.2, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.3);
-  } catch (e) {}
+  playNote({ ...PUZZLE_TONE, freq });
 }
 
 function playFanfare() {
-  try {
-    initAudio();
-    [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
-      setTimeout(() => playTone(freq), idx * 80);
-    });
-  } catch (e) {}
+  playNotes([523.25, 659.25, 783.99, 1046.50], 80, PUZZLE_TONE);
 }
 
 function playTick() {
-  try {
-    initAudio();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.08);
-  } catch (e) {}
+  playNote({ freq: 880, volume: 0.12, duration: 0.08 });
 }
 
 function playSadTone() {
-  try {
-    initAudio();
-    [440, 392, 349, 329].forEach((freq, idx) => {
-      setTimeout(() => playTone(freq), idx * 110);
-    });
-  } catch (e) {}
+  playNotes([440, 392, 349, 329], 110, PUZZLE_TONE);
 }
 
 function spawnSparkles(x, y) {
-  const icons = ['✨', '⭐', '💖', '🎉', '🌟'];
+  const icons = ['sparkle', 'star', 'heart', 'party', 'star-glow'];
   const newSparkles = Array.from({ length: 10 }).map(() => ({
     id: Math.random(),
     icon: icons[Math.floor(Math.random() * icons.length)],
@@ -252,6 +211,7 @@ function startTimer() {
 }
 
 function selectDuration(sec) {
+  sfx.tap();
   selectedDuration.value = sec;
   startRound();
 }
@@ -263,6 +223,7 @@ function handleTimeOver() {
 }
 
 function startRound() {
+  if (nextRoundTimeout) clearTimeout(nextRoundTimeout);
   showCelebration.value = false;
   isTimeOver.value = false;
   generatePuzzles();
@@ -336,7 +297,7 @@ function triggerPieceSuccess(piece) {
     showCelebration.value = true;
     playFanfare();
 
-    setTimeout(() => {
+    nextRoundTimeout = setTimeout(() => {
       startRound();
     }, 2000);
   }
@@ -352,6 +313,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (timer) clearInterval(timer);
+  if (nextRoundTimeout) clearTimeout(nextRoundTimeout);
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerUp);
 });
@@ -363,9 +325,9 @@ onUnmounted(() => {
     <header class="puzzle-header">
       <div class="header-content">
         <div class="title-pill">
-          <span class="icon">🧩</span>
+          <span class="icon"><AppIcon name="puzzle" /></span>
           <h1>프랑수아 일상 퍼즐</h1>
-          <span class="icon">✨</span>
+          <span class="icon"><AppIcon name="sparkle" /></span>
         </div>
 
         <div class="time-mode-selector">
@@ -381,7 +343,7 @@ onUnmounted(() => {
         </div>
         
         <div class="timer-badge" :class="{ 'timer-urgent': timeLeft <= 5 }">
-          <span class="hourglass-icon">⏳</span>
+          <span class="hourglass-icon"><AppIcon name="hourglass" /></span>
           <span class="time-text">{{ timeLeft }}초</span>
         </div>
       </div>
@@ -441,7 +403,7 @@ onUnmounted(() => {
     <Transition name="bounce">
       <div v-if="showCelebration" class="celebration-popup">
         <div class="celebration-card">
-          <span class="cheer-emoji">🎉</span>
+          <span class="cheer-emoji"><AppIcon name="party" /></span>
           <span class="cheer-text">참 잘했어요!</span>
         </div>
       </div>
@@ -451,10 +413,10 @@ onUnmounted(() => {
     <Transition name="bounce">
       <div v-if="isTimeOver" class="modal-backdrop">
         <div class="retry-card">
-          <div class="clap-icon">👏</div>
+          <div class="clap-icon"><AppIcon name="clap" /></div>
           <h2 class="retry-title">정말 아쉽네요.</h2>
           <p class="retry-subtext">다시 한 번 도전해볼까요? (박수)</p>
-          <button class="retry-btn" @click="startRound">다시 하기! 🚀</button>
+          <button class="retry-btn" @click="startRound">다시 하기! <AppIcon name="rocket" /></button>
         </div>
       </div>
     </Transition>
@@ -466,7 +428,7 @@ onUnmounted(() => {
       class="sound-badge"
       :style="{ left: l.x + 'px', top: l.y + 'px' }"
     >
-      {{ l.text }}
+      {{ l.text }} <AppIcon name="star-glow" />
     </div>
 
     <!-- 터치 별가루 파티클 -->
@@ -476,7 +438,7 @@ onUnmounted(() => {
       class="sparkle"
       :style="{ left: s.x + 'px', top: s.y + 'px', '--tx': s.tx, '--ty': s.ty }"
     >
-      {{ s.icon }}
+      <AppIcon :name="s.icon" />
     </div>
   </div>
 </template>

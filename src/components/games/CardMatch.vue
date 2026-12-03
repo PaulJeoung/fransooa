@@ -1,30 +1,36 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { playNote, playNotes, sfx } from '../../utils/audio.js';
+import { FRIENDS } from '../../assets/friends.js';
+import AppIcon from '../AppIcon.vue';
 
-// 1. 13개 카테고리 정의
+// 1. 13개 카테고리 정의 (images가 있으면 그 목록 사용, 없으면 character_world 9장)
+//    테마 아이콘은 각 테마의 첫 번째 그림을 썸네일로 사용
 const THEMES = [
-  { key: 'babyshark', name: '아기상어', icon: '🦈' },
-  { key: 'pororo', name: '뽀로로', icon: '🐧' },
-  { key: 'tayo', name: '타요', icon: '🚌' },
-  { key: 'africa', name: '아프리카', icon: '🦁' },
-  { key: 'zoo', name: '동물원', icon: '🦒' },
-  { key: 'farm', name: '농장 친구들', icon: '🐮' },
-  { key: 'new_farm', name: '햇살 농장', icon: '🐑' },
-  { key: 'sea', name: '바닷속 세상', icon: '🐙' },
-  { key: 'poles', name: '남극/북극', icon: '🐻‍❄️' },
-  { key: 'korea', name: '한국 친구들', icon: '🐯' },
-  { key: 'austrailla', name: '호주 동물', icon: '🦘' },
-  { key: 'northamerica', name: '북아메리카', icon: '🦅' },
-  { key: 'southamerica', name: '남아메리카', icon: '🦙' }
+  { key: 'fruit', name: '과일 친구들', images: FRIENDS.fruit.map(f => f.image) },
+  { key: 'dino', name: '공룡 친구들', images: FRIENDS.dino.map(f => f.image) },
+  { key: 'animal', name: '동물 친구들', images: FRIENDS.animal.map(f => f.image) },
+  { key: 'africa', name: '아프리카' },
+  { key: 'zoo', name: '동물원' },
+  { key: 'farm', name: '농장 친구들' },
+  { key: 'newfarm', name: '햇살 농장' },
+  { key: 'sea', name: '바닷속 세상' },
+  { key: 'poles', name: '남극/북극' },
+  { key: 'korea', name: '한국 친구들' },
+  { key: 'austrailla', name: '호주 동물' },
+  { key: 'northamerica', name: '북아메리카' },
+  { key: 'southamerica', name: '남아메리카' }
 ];
 
-function getThemeImages(themeKey) {
-  return Array.from({ length: 9 }, (_, i) => `/images/character_world/character_${themeKey}_${i + 1}.webp`);
+function getThemeImages(theme) {
+  if (theme.images) return theme.images;
+  return Array.from({ length: 9 }, (_, i) => `/images/character_world/character_${theme.key}_${i + 1}.webp`);
 }
 
 // 게임 제어 상태
 const currentThemeKey = ref('all');
 const activeThemeName = ref('랜덤 월드');
+const activeThemeThumb = ref('');
 const currentGrid = ref(2); // 2(2x2), 3(3x3), 4(4x4)
 const selectedTimeMode = ref(30); // 30초 또는 60초
 const timeLeft = ref(30);
@@ -43,112 +49,35 @@ const sparkles = ref([]);
 
 let gameTimer = null;
 let previewTimer = null;
-let audioCtx = null;
+let matchTimeout = null;
 
-// --- 오디오 시스템 ---
-function initAudio() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-}
-
+// --- 효과음 ---
 function playFlipSound() {
-  try {
-    initAudio();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(440, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.08);
-    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.08);
-  } catch (e) {}
+  playNote({ freq: 440, endFreq: 880, volume: 0.2, duration: 0.08 });
 }
 
 function playMatchSound() {
-  try {
-    initAudio();
-    [523.25, 659.25, 783.99].forEach((freq, idx) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.22);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.22);
-      }, idx * 80);
-    });
-  } catch (e) {}
+  playNotes([523.25, 659.25, 783.99], 80, { type: 'triangle', volume: 0.25, duration: 0.22 });
 }
 
 function playMismatchSound() {
-  try {
-    initAudio();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(320, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.18);
-    gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.18);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.18);
-  } catch (e) {}
+  playNote({ freq: 320, endFreq: 200, volume: 0.18, duration: 0.18 });
 }
 
 function playWarningTick() {
-  try {
-    initAudio();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(987.77, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.08);
-  } catch (e) {}
+  playNote({ freq: 987.77, volume: 0.15, duration: 0.08 });
 }
 
 function playFanfare() {
-  try {
-    initAudio();
-    const notes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
-    const delays = [0, 100, 200, 320, 460, 600];
-    notes.forEach((freq, i) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.35);
-      }, delays[i]);
-    });
-  } catch (e) {}
+  playNotes(
+    [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50],
+    [0, 100, 200, 320, 460, 600],
+    { type: 'triangle', volume: 0.3, endVolume: 0.001, duration: 0.35 }
+  );
 }
 
 function triggerSparkles(x, y) {
-  const icons = ['✨', '⭐', '💖', '🎉', '🌟'];
+  const icons = ['sparkle', 'star', 'heart', 'party', 'star-glow'];
   const newSparkles = Array.from({ length: 8 }).map(() => ({
     id: Math.random(),
     icon: icons[Math.floor(Math.random() * icons.length)],
@@ -179,9 +108,9 @@ function setupBoard() {
   } else {
     targetTheme = THEMES.find(t => t.key === currentThemeKey.value) || THEMES[0];
   }
-  activeThemeName.value = `${targetTheme.icon} ${targetTheme.name}`;
-
-  const themeImages = getThemeImages(targetTheme.key);
+  const themeImages = getThemeImages(targetTheme);
+  activeThemeName.value = targetTheme.name;
+  activeThemeThumb.value = themeImages[0];
   const totalCells = currentGrid.value * currentGrid.value;
   const isOdd = totalCells % 2 !== 0;
   const pairCount = Math.floor(totalCells / 2);
@@ -227,7 +156,7 @@ function checkMatch(event) {
   const [first, second] = flippedCards.value;
 
   if (first.img === second.img) {
-    setTimeout(() => {
+    matchTimeout = setTimeout(() => {
       first.isMatched = true;
       second.isMatched = true;
       matchedCount.value += 1;
@@ -247,7 +176,7 @@ function checkMatch(event) {
       }
     }, 350);
   } else {
-    setTimeout(() => {
+    matchTimeout = setTimeout(() => {
       playMismatchSound();
       first.isFlipped = false;
       second.isFlipped = false;
@@ -313,6 +242,7 @@ function startPreviewCountdown() {
 function finishGame(cleared) {
   if (gameTimer) clearInterval(gameTimer);
   if (previewTimer) clearInterval(previewTimer);
+  if (matchTimeout) clearTimeout(matchTimeout);
   isPlaying.value = false;
   isPreviewing.value = false;
   isWarning.value = false;
@@ -324,6 +254,7 @@ function finishGame(cleared) {
 function startGame() {
   if (gameTimer) clearInterval(gameTimer);
   if (previewTimer) clearInterval(previewTimer);
+  if (matchTimeout) clearTimeout(matchTimeout);
   isGameOver.value = false;
   isGameClear.value = false;
   isWarning.value = false;
@@ -334,16 +265,19 @@ function startGame() {
 }
 
 function setGrid(size) {
+  sfx.tap();
   currentGrid.value = size;
   startGame();
 }
 
 function setTimeMode(sec) {
+  sfx.tap();
   selectedTimeMode.value = sec;
   startGame();
 }
 
 function setTheme(themeKey) {
+  sfx.tap();
   currentThemeKey.value = themeKey;
   startGame();
 }
@@ -355,6 +289,7 @@ onMounted(() => {
 onUnmounted(() => {
   if (gameTimer) clearInterval(gameTimer);
   if (previewTimer) clearInterval(previewTimer);
+  if (matchTimeout) clearTimeout(matchTimeout);
 });
 </script>
 
@@ -395,7 +330,7 @@ onUnmounted(() => {
 
       <!-- 3. 우측 상단 모래시계 타이머 -->
       <div class="timer-badge" :class="{ urgent: timeLeft <= 5 && !isPreviewing }">
-        <span class="hourglass-spin">⏳</span>
+        <span class="hourglass-spin"><AppIcon name="hourglass" /></span>
         <span class="time-text">{{ timeLeft }}초</span>
       </div>
     </header>
@@ -404,12 +339,13 @@ onUnmounted(() => {
     <div class="theme-bar-container">
       <div class="active-theme-pill">
         <span>테마:</span>
+        <img v-if="activeThemeThumb" :src="activeThemeThumb" alt="" class="theme-thumb" draggable="false" />
         <strong>{{ activeThemeName }}</strong>
       </div>
 
       <!-- 사전 노출 카운트다운 알림 배지 -->
       <div v-if="isPreviewing" class="preview-notice-badge">
-        <span>👀 눈 크게 뜨고 기억해요!</span>
+        <span><AppIcon name="eyes" /> 눈 크게 뜨고 기억해요!</span>
         <strong class="countdown-num">{{ previewCountdown }}초</strong>
       </div>
 
@@ -418,16 +354,16 @@ onUnmounted(() => {
         :value="currentThemeKey"
         @change="setTheme($event.target.value)"
       >
-        <option value="all">🎲 이것저것</option>
+        <option value="all">이것저것 (랜덤)</option>
         <option v-for="t in THEMES" :key="t.key" :value="t.key">
-          {{ t.icon }} {{ t.name }}
+          {{ t.name }}
         </option>
       </select>
     </div>
 
     <!-- 배경 구름 데코 -->
-    <div class="cloud cloud-1">☁️</div>
-    <div class="cloud cloud-2">☁️</div>
+    <div class="cloud cloud-1"><AppIcon name="cloud" /></div>
+    <div class="cloud cloud-2"><AppIcon name="cloud" /></div>
 
     <!-- 카드 격자 스테이지 -->
     <main class="board-stage">
@@ -449,12 +385,12 @@ onUnmounted(() => {
           <div class="card-inner">
             <!-- 뒷면 -->
             <div class="card-face card-back">
-              <span class="back-icon">❓</span>
+              <span class="back-icon"><AppIcon name="question" /></span>
             </div>
 
             <!-- 앞면 -->
             <div class="card-face card-front">
-              <div v-if="card.isJoker" class="joker-badge">보너스 ⭐</div>
+              <div v-if="card.isJoker" class="joker-badge">보너스 <AppIcon name="star" /></div>
               <img
                 :src="card.img"
                 class="card-char-img"
@@ -481,25 +417,26 @@ onUnmounted(() => {
         '--ty': s.ty
       }"
     >
-      {{ s.icon }}
+      <AppIcon :name="s.icon" />
     </div>
 
     <!-- 칭찬 팝업 -->
     <Transition name="bounce-pop">
       <div v-if="isGameOver" class="modal-backdrop">
         <div class="modal-card">
-          <div class="thumb-emoji">👍</div>
+          <div class="thumb-emoji"><AppIcon name="thumbs-up" /></div>
           <h2 class="modal-title">
-            {{ isGameClear ? '우와! 짝을 다 찾았어요! 🎉' : '괜찮아요! 너무 잘했어요! 🌟' }}
+            {{ isGameClear ? '우와! 짝을 다 찾았어요!' : '괜찮아요! 너무 잘했어요!' }}
+            <AppIcon :name="isGameClear ? 'party' : 'star-glow'" />
           </h2>
           <div class="praise-banner">
-            <span class="praise-large">최고야! 엄지척! 👍</span>
+            <span class="praise-large">최고야! 엄지척! <AppIcon name="thumbs-up" /></span>
           </div>
           <p class="modal-subtext">
             {{ isGameClear ? '정말 대단해요! 기억력이 쑥쑥 늘었어요!' : '포기하지 않고 씩씩하게 도전한 우리 친구 최고!' }}
           </p>
           <button class="cute-restart-btn" @click="startGame">
-            한 번 더 하기! 🚀
+            한 번 더 하기! <AppIcon name="rocket" />
           </button>
         </div>
       </div>
@@ -583,6 +520,16 @@ onUnmounted(() => {
   padding: 0 18px;
   z-index: 90;
   gap: 8px;
+}
+
+/* 현재 테마 썸네일 */
+.theme-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
 .active-theme-pill {

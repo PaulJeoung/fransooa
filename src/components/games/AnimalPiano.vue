@@ -1,11 +1,13 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
+import { playNote, resumeAudio } from '../../utils/audio.js';
+import AppIcon from '../AppIcon.vue';
 
 // 8개 음계 및 동물 캐릭터 데이터
 const PIANO_KEYS = [
-  { id: 'c4', note: '도', name: '핑크퐁', pitch: 261.63, color: '#FF7675', activeColor: '#FF5252', icon: '🦊', image: '/images/piano/01_pinkfong.png', soundLabel: '퐁!' },
-  { id: 'd4', note: '레', name: '아기상어', pitch: 293.66, color: '#FFA502', activeColor: '#FF9100', icon: '🦈', image: '/images/piano/02_baby_shark.png', soundLabel: '뚜루!' },
-  { id: 'e4', note: '미', name: '엄마상어', pitch: 329.63, color: '#FDCB6E', activeColor: '#FFC048', icon: '💖', image: '/images/piano/03_mom_shark.png', soundLabel: '샤크!' },
+  { id: 'c4', note: '도', name: '돼지', pitch: 261.63, color: '#FF7675', activeColor: '#FF5252', icon: '🐷', image: '/images/friends/animal_pig.webp', soundLabel: '꿀꿀!' },
+  { id: 'd4', note: '레', name: '곰', pitch: 293.66, color: '#FFA502', activeColor: '#FF9100', icon: '🐻', image: '/images/friends/animal_bear.webp', soundLabel: '쿵쿵!' },
+  { id: 'e4', note: '미', name: '펭귄', pitch: 329.63, color: '#FDCB6E', activeColor: '#FFC048', icon: '🐧', image: '/images/friends/animal_penguin.webp', soundLabel: '뒤뚱!' },
   { id: 'f4', note: '파', name: '하마', pitch: 349.23, color: '#2ED573', activeColor: '#10AC84', icon: '🦛', image: '/images/piano/04_hippo.png', soundLabel: '하품~' },
   { id: 'g4', note: '솔', name: '악어', pitch: 392.00, color: '#00CEC9', activeColor: '#01A3A4', icon: '🐊', image: '/images/piano/05_alligator.png', soundLabel: '크왕!' },
   { id: 'a4', note: '라', name: '사자', pitch: 440.00, color: '#0984E3', activeColor: '#2F3542', icon: '🦁', image: '/images/piano/06_lion.png', soundLabel: '어흥!' },
@@ -18,83 +20,20 @@ const bubbles = ref([]);
 const sparkles = ref([]);
 const soundLabels = ref([]);
 
-let audioCtx = null;
 let animationFrameId = null;
 let bubbleSpawnTimer = null;
 
-// AudioContext 초기화 및 브라우저 잠금 해제 보장
-async function initAudioContext() {
-  try {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioCtx.state === 'suspended') {
-      await audioCtx.resume();
-    }
-  } catch (e) {
-    console.error('AudioContext 초기화 오류:', e);
-  }
-}
-
-// 1. Web Audio API (피아노/실로폰 사운드)
+// 1. 피아노/실로폰 사운드 (사인 기본음 + 한 옥타브 위 삼각파)
 async function playTone(freq) {
-  try {
-    await initAudioContext();
-    if (!audioCtx) return;
-
-    const now = audioCtx.currentTime;
-    const osc1 = audioCtx.createOscillator();
-    const gain1 = audioCtx.createGain();
-    osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(freq, now);
-    gain1.gain.setValueAtTime(0.3, now);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
-    osc1.connect(gain1);
-    gain1.connect(audioCtx.destination);
-
-    const osc2 = audioCtx.createOscillator();
-    const gain2 = audioCtx.createGain();
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(freq * 2, now);
-    gain2.gain.setValueAtTime(0.12, now);
-    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-    osc2.connect(gain2);
-    gain2.connect(audioCtx.destination);
-
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + 0.8);
-    osc2.stop(now + 0.4);
-  } catch (e) {
-    console.error('Tone 재생 에러:', e);
-  }
+  await resumeAudio();
+  playNote({ freq, volume: 0.3, endVolume: 0.001, duration: 0.8 });
+  playNote({ freq: freq * 2, type: 'triangle', volume: 0.12, endVolume: 0.001, duration: 0.4 });
 }
 
 // 2. 비누방울 뿅! 효과음
 async function playPopSound() {
-  try {
-    await initAudioContext();
-    if (!audioCtx) return;
-
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(650, now);
-    osc.frequency.exponentialRampToValueAtTime(1200, now + 0.08);
-
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.08);
-  } catch (e) {
-    console.error('Pop 재생 에러:', e);
-  }
+  await resumeAudio();
+  playNote({ freq: 650, endFreq: 1200, volume: 0.22, duration: 0.08 });
 }
 
 // 3. 비누방울 생성
@@ -141,7 +80,7 @@ function popBubble(bubble, customX = null, customY = null) {
   const px = customX ?? (window.innerWidth * (bubble.x / 100));
   const py = customY ?? (window.innerHeight * (bubble.y / 100));
 
-  const icons = ['✨', '⭐', '💖', '🎵'];
+  const icons = ['sparkle', 'star', 'heart', 'note'];
   const newSparkles = Array.from({ length: 6 }).map(() => ({
     id: Math.random(),
     icon: icons[Math.floor(Math.random() * icons.length)],
@@ -211,7 +150,7 @@ function onImageError(e) {
 
 // 첫 사용자 인터랙션 시 오디오 사전 잠금 해제
 const unlockAudio = () => {
-  initAudioContext();
+  resumeAudio();
   window.removeEventListener('pointerdown', unlockAudio);
   window.removeEventListener('touchstart', unlockAudio);
 };
@@ -238,18 +177,18 @@ onUnmounted(() => {
   <div class="piano-game-view">
     <!-- 배경 구름 & 별 장식 -->
     <div class="bg-stars">
-      <span class="star-deco s1">⭐</span>
-      <span class="star-deco s2">✨</span>
-      <span class="star-deco s3">🌟</span>
-      <span class="star-deco s4">☁️</span>
+      <span class="star-deco s1"><AppIcon name="star" /></span>
+      <span class="star-deco s2"><AppIcon name="sparkle" /></span>
+      <span class="star-deco s3"><AppIcon name="star-glow" /></span>
+      <span class="star-deco s4"><AppIcon name="cloud" /></span>
     </div>
 
     <!-- 상단 헤더 영역 -->
     <header class="piano-header">
       <div class="title-pill">
-        <span class="rainbow-icon">🌈</span>
+        <span class="rainbow-icon"><AppIcon name="rainbow" /></span>
         <h1 class="header-text">동물 친구들의 퐁퐁 피아노</h1>
-        <span class="music-icon">🎶</span>
+        <span class="music-icon"><AppIcon name="notes" /></span>
       </div>
       <p class="guide-text">건반을 누르면 비누방울이 퐁퐁 터져요</p>
     </header>
@@ -345,7 +284,7 @@ onUnmounted(() => {
         '--ty': p.ty
       }"
     >
-      {{ p.icon }}
+      <AppIcon :name="p.icon" />
     </div>
   </div>
 </template>

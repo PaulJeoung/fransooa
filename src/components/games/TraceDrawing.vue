@@ -1,6 +1,8 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { TRACE_ITEMS, TRACE_CATEGORIES } from '../../assets/traceData.js';
+import { playNote, playNotes, sfx } from '../../utils/audio.js';
+import AppIcon from '../AppIcon.vue';
 
 const canvasRef = ref(null);
 const currentItem = ref(TRACE_ITEMS[0]);
@@ -16,7 +18,6 @@ const currentColor = ref(PALETTE[0]);
 
 let ctx = null;
 let isDrawing = false;
-let audioCtx = null;
 let lastSoundTime = 0;
 
 // 좌/우 분할 마스크 데이터
@@ -26,62 +27,23 @@ let letterMaskData = {
   total: 0
 };
 
-// Web Audio API 사운드
-function initAudioContext() {
-  try {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-  } catch (e) {}
-}
-
+// 효과음
 function playPopTone() {
   const now = Date.now();
   if (now - lastSoundTime < 65) return;
   lastSoundTime = now;
 
-  try {
-    initAudioContext();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    const notes = [523.25, 587.33, 659.25, 698.46, 783.99, 880, 1046.50];
-    const note = notes[Math.floor(Math.random() * notes.length)];
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(note, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.1);
-  } catch (e) {}
+  const notes = [523.25, 587.33, 659.25, 698.46, 783.99, 880, 1046.50];
+  const note = notes[Math.floor(Math.random() * notes.length)];
+  playNote({ freq: note, volume: 0.15, duration: 0.1 });
 }
 
 function playSuccessFanfare() {
-  try {
-    initAudioContext();
-    const melody = [523.25, 659.25, 783.99, 1046.50, 1318.51];
-    melody.forEach((freq, idx) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.3);
-      }, idx * 75);
-    });
-  } catch (e) {}
+  playNotes(
+    [523.25, 659.25, 783.99, 1046.50, 1318.51],
+    75,
+    { type: 'triangle', volume: 0.22, duration: 0.3 }
+  );
 }
 
 // 캔버스 초기화 및 단일 화이트 베이스 렌더링
@@ -219,7 +181,7 @@ function draw(clientX, clientY) {
 
 function spawnSparkle(x, y) {
   const id = Math.random();
-  const icons = ['✨', '⭐', '💖', '🍭', '🌸'];
+  const icons = ['sparkle', 'star', 'heart', 'candy', 'blossom'];
   sparkles.value.push({
     id,
     icon: icons[Math.floor(Math.random() * icons.length)],
@@ -266,6 +228,7 @@ function nextItem() {
 }
 
 function selectCategory(cat) {
+  sfx.tap();
   selectedCategory.value = cat;
   nextItem();
 }
@@ -315,7 +278,7 @@ onUnmounted(() => {
           class="cat-btn"
           :class="{ active: selectedCategory === TRACE_CATEGORIES.ALL }"
           @click="selectCategory(TRACE_CATEGORIES.ALL)"
-        >🎲 섞어서</button>
+        ><AppIcon name="dice" /> 섞어서</button>
         <button
           class="cat-btn"
           :class="{ active: selectedCategory === TRACE_CATEGORIES.CONSONANT }"
@@ -342,7 +305,7 @@ onUnmounted(() => {
         <div class="progress-bar-bg">
           <div class="progress-fill" :style="{ width: progressPercent + '%' }"></div>
         </div>
-        <button class="skip-btn" @click="nextItem">다음</button>
+        <button class="skip-btn" @click="sfx.tap(); nextItem()">다음</button>
       </div>
     </header>
 
@@ -380,10 +343,10 @@ onUnmounted(() => {
           <Transition name="bounce">
             <div v-if="isCelebrated" class="celebration-overlay">
               <div class="celebration-badge">
-                <span class="big-emoji">🎉</span>
+                <span class="big-emoji"><AppIcon name="party" /></span>
                 <div class="cheer-wrap">
                   <span class="cheer-text">참 잘했어요!</span>
-                  <span class="cheer-sub">정말 멋지게 따라 썼어요! ⭐</span>
+                  <span class="cheer-sub">정말 멋지게 따라 썼어요! <AppIcon name="star" /></span>
                 </div>
               </div>
             </div>
@@ -399,7 +362,7 @@ onUnmounted(() => {
           class="crayon-btn"
           :class="{ selected: currentColor === color }"
           :style="{ backgroundColor: color }"
-          @click="currentColor = color"
+          @click="sfx.tap(); currentColor = color"
         ></button>
       </footer>
     </div>
@@ -416,7 +379,7 @@ onUnmounted(() => {
         '--ty': sparkle.ty
       }"
     >
-      {{ sparkle.icon }}
+      <AppIcon :name="sparkle.icon" />
     </div>
 
     <!-- 완성 축하 컨페티 -->

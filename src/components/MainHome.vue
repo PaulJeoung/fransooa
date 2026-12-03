@@ -1,91 +1,41 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed } from 'vue';
+import { playNote, soundSettings, sfx } from '../utils/audio.js';
+import { FRIENDS } from '../assets/friends.js';
+import AppIcon from './AppIcon.vue';
+import DeveloperInfo from './DeveloperInfo.vue';
+
+const showInfo = ref(false);
+
+function openInfo() {
+  sfx.tap();
+  showInfo.value = true;
+}
+
+const friendImage = (group, id) => FRIENDS[group].find(f => f.id === id).image;
 
 const characters = ref([
-  { id: 'shark', name: '', icon: '🦈', bubble: '뚜루루 뚜루~ 🌊', color: '#0984e3' },
-  { id: 'pororo', name: '', icon: '🐧', bubble: '노는 게 제일 좋아! ❄️', color: '#ff7675' },
-  { id: 'cocomelon', name: '', icon: '🍉', bubble: '신나게 놀아요! 🎶', color: '#00b894' },
-  { id: 'pinkfong', name: '', icon: '🦊', bubble: '안녕 친구들! ✨', color: '#e84393' }
+  { id: 'penguin', image: friendImage('animal', 'penguin'), bubble: '같이 놀자!', bubbleIcon: 'snowflake', color: '#0984e3' },
+  { id: 'melon', image: friendImage('fruit', 'watermelon'), bubble: '신나게 놀아요!', bubbleIcon: 'notes', color: '#ff7675' },
+  { id: 'rabbit', image: friendImage('animal', 'rabbit'), bubble: '깡총깡총 뛰어요!', bubbleIcon: 'blossom', color: '#00b894' },
+  { id: 'dino', image: friendImage('dino', 'trex'), bubble: '안녕 친구들!', bubbleIcon: 'sparkle', color: '#e84393' }
 ]);
 
 const activeCard = ref(null);
 const sparkles = ref([]);
-let audioCtx = null;
 
-// --- 배경음악 제어 로직 ---
-const bgmRef = ref(null);
-const isBgmPlaying = ref(false);
-
-function playBgm() {
-  if (bgmRef.value) {
-    bgmRef.value.play().then(() => {
-      isBgmPlaying.value = true;
-    }).catch(() => {
-      isBgmPlaying.value = false;
-    });
-  }
-}
+// --- 배경음악 켜기/끄기 (재생은 utils/bgm.js가 담당, 메뉴 토글과 같은 설정) ---
+const isBgmPlaying = computed(() => soundSettings.bgm);
 
 function toggleBgm() {
-  if (!bgmRef.value) return;
-  if (isBgmPlaying.value) {
-    bgmRef.value.pause();
-    isBgmPlaying.value = false;
-  } else {
-    playBgm();
-  }
+  soundSettings.bgm = !soundSettings.bgm;
 }
-
-function handleFirstUserGesture() {
-  if (bgmRef.value && !isBgmPlaying.value) {
-    playBgm();
-  }
-  window.removeEventListener('pointerdown', handleFirstUserGesture);
-}
-
-onMounted(() => {
-  if (bgmRef.value) {
-    bgmRef.value.volume = 0.4;
-    playBgm();
-  }
-  window.addEventListener('pointerdown', handleFirstUserGesture);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('pointerdown', handleFirstUserGesture);
-  if (bgmRef.value) {
-    bgmRef.value.pause();
-  }
-});
 
 // --- Web Audio 효과음 ---
 function playPopSound() {
-  try {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    const note = notes[Math.floor(Math.random() * notes.length)];
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(note, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(note * 1.3, audioCtx.currentTime + 0.12);
-
-    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.12);
-  } catch (e) {}
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  const note = notes[Math.floor(Math.random() * notes.length)];
+  playNote({ freq: note, endFreq: note * 1.3, volume: 0.2, duration: 0.12 });
 }
 
 function triggerInteraction(char, event) {
@@ -95,7 +45,7 @@ function triggerInteraction(char, event) {
   const clientX = event.clientX || (event.touches && event.touches[0]?.clientX) || window.innerWidth / 2;
   const clientY = event.clientY || (event.touches && event.touches[0]?.clientY) || window.innerHeight / 2;
 
-  const icons = ['✨', '⭐', '💖', '🎈', '🎉'];
+  const icons = ['sparkle', 'star', 'heart', 'balloon', 'party'];
   const newSparkles = Array.from({ length: 5 }).map(() => ({
     id: Math.random(),
     icon: icons[Math.floor(Math.random() * icons.length)],
@@ -122,9 +72,6 @@ function triggerInteraction(char, event) {
     <!-- 배경 오버레이 -->
     <div class="bg-overlay"></div>
 
-    <!-- 배경음악 오디오 -->
-    <audio ref="bgmRef" src="/assets/sounds/rhythm_loop.mp3" loop preload="auto"></audio>
-
     <!-- BGM 토글 버튼 -->
     <button
       class="bgm-toggle-btn"
@@ -143,11 +90,17 @@ function triggerInteraction(char, event) {
       </svg>
     </button>
 
+    <!-- 개발자 정보 버튼 -->
+    <button class="info-btn" aria-label="개발자 정보" @click="openInfo">
+      <AppIcon name="info" />
+    </button>
+    <DeveloperInfo v-if="showInfo" @close="showInfo = false" />
+
     <!-- 중앙/상단 메인 컨텐츠 영역 -->
     <main class="main-content">
       <!-- 메인 타이틀 박스 -->
       <div class="title-container">
-        <span class="rainbow-badge">🎪 fransooa`s playground 🎪</span>
+        <span class="rainbow-badge"><AppIcon name="tent" /> fransooa`s playground <AppIcon name="tent" /></span>
         <h1 class="main-title">우리 같이 놀아요~</h1>
       </div>
 
@@ -161,11 +114,11 @@ function triggerInteraction(char, event) {
           :style="{ '--theme-color': char.color }"
           @pointerdown="triggerInteraction(char, $event)"
         >
-          <span class="card-icon">{{ char.icon }}</span>
+          <span class="card-icon"><img :src="char.image" alt="" class="card-img" draggable="false" /></span>
 
           <Transition name="bubble-pop">
             <div v-if="activeCard === char.id" class="speech-bubble">
-              {{ char.bubble }}
+              {{ char.bubble }} <AppIcon :name="char.bubbleIcon" />
             </div>
           </Transition>
         </div>
@@ -184,7 +137,7 @@ function triggerInteraction(char, event) {
         '--ty': sparkle.ty
       }"
     >
-      {{ sparkle.icon }}
+      <AppIcon :name="sparkle.icon" />
     </div>
   </div>
 </template>
@@ -249,6 +202,30 @@ function triggerInteraction(char, event) {
 .bgm-icon {
   width: 28px;
   height: 28px;
+}
+
+/* 개발자 정보 버튼 (우측 상단) */
+.info-btn {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+  font-size: 30px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  z-index: 500;
+}
+
+.info-btn:active {
+  transform: scale(0.92);
 }
 
 /* 
@@ -346,6 +323,15 @@ function triggerInteraction(char, event) {
 .card-icon {
   font-size: 30px;
   line-height: 1;
+}
+
+/* 캐릭터 이미지는 기존 이모지보다 살짝 크게 (글자 크기 기준) */
+.card-img {
+  display: block;
+  width: 1.5em;
+  height: 1.5em;
+  object-fit: contain;
+  pointer-events: none;
 }
 
 /* 말풍선 */

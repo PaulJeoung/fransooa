@@ -1,6 +1,8 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { ARTWORKS } from '../../assets/artworks.js';
+import { playNote, playNotes, sfx } from '../../utils/audio.js';
+import AppIcon from '../AppIcon.vue';
 
 const canvasRef = ref(null);
 const currentArts = ref([]);
@@ -11,7 +13,6 @@ const sparkles = ref([]);
 
 let ctx = null;
 let isDrawing = false;
-let audioCtx = null;
 let lastSoundTime = 0;
 
 // 화면 크기 체크 (모바일 세로/가로 판별)
@@ -32,50 +33,20 @@ function playSparkleSound() {
   if (now - lastSoundTime < 80) return;
   lastSoundTime = now;
 
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    const notes = [523.25, 659.25, 783.99, 1046.50];
-    const note = notes[Math.floor(Math.random() * notes.length)];
-
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(note, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.12);
-  } catch (e) {}
+  const notes = [523.25, 659.25, 783.99, 1046.50];
+  const note = notes[Math.floor(Math.random() * notes.length)];
+  playNote({ freq: note, type: 'triangle', volume: 0.15, duration: 0.12 });
 }
 
 // 팡파레 사운드
 function playFanfare() {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.3);
-      }, idx * 100);
-    });
-  } catch (e) {}
+  playNotes([523.25, 659.25, 783.99, 1046.50], 100, { volume: 0.2, duration: 0.3 });
 }
 
 // 파티클
 function spawnSparkle(x, y) {
   const id = Math.random();
-  const icons = ['✨', '⭐', '💖'];
+  const icons = ['sparkle', 'star', 'heart'];
   const sparkle = {
     id,
     icon: icons[Math.floor(Math.random() * icons.length)],
@@ -114,7 +85,7 @@ function resetCanvas() {
   ctx.font = `bold ${fontSize}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('✨ 손가락으로 쓱쓱 문질러봐요! ✨', canvas.width / 2, canvas.height / 2);
+  ctx.fillText('손가락으로 쓱쓱 문질러봐요!', canvas.width / 2, canvas.height / 2);
 
   progressWidth.value = 0;
   showCelebration.value = false;
@@ -221,12 +192,12 @@ onUnmounted(() => {
     <!-- 상단 컨트롤 헤더 -->
     <header class="top-bar">
       <div class="progress-container">
-        <span class="progress-label">🎨 쓱싹쓱싹</span>
+        <span class="progress-label"><AppIcon name="palette" /> 쓱싹쓱싹</span>
         <div class="progress-bar-bg">
           <div class="progress-fill" :style="{ width: progressWidth + '%' }"></div>
         </div>
       </div>
-      <button class="nav-btn" @click="nextArt">🎲 섞어요</button>
+      <button class="nav-btn" @click="sfx.tap(); nextArt()"><AppIcon name="dice" /> 섞어요</button>
     </header>
 
     <!-- 도안 및 스크래치 영역 -->
@@ -258,7 +229,7 @@ onUnmounted(() => {
       <!-- 축하 팝업 -->
       <Transition name="fade">
         <div v-if="showCelebration" class="celebration">
-          <div class="celebration-text">참 잘했어요! 🎉</div>
+          <div class="celebration-text">참 잘했어요! <AppIcon name="party" /></div>
         </div>
       </Transition>
     </main>
@@ -275,7 +246,7 @@ onUnmounted(() => {
         '--ty': sparkle.ty
       }"
     >
-      {{ sparkle.icon }}
+      <AppIcon :name="sparkle.icon" />
     </div>
   </div>
 </template>
